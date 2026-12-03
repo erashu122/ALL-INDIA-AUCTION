@@ -14,7 +14,7 @@ const variants: Record<ButtonVariant, string> = {
   outline:
     "border border-[var(--color-border)] bg-white text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]",
   ghost: "text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]",
-  danger: "bg-[var(--color-danger)] text-white hover:bg-[#912018]",
+  danger: "bg-[var(--color-danger-action)] text-white hover:bg-[#912018]",
 };
 
 const sizes: Record<ButtonSize, string> = {

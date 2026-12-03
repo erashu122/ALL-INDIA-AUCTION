@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { PublicHomePage } from "@/components/home";
 
 export const metadata: Metadata = {
-  title: "Smarter B2B Auctions & Procurement",
+  title: "Industrial Auctions & Procurement",
   description:
-    "Create, manage and participate in competitive business auctions through one simple digital platform.",
+    "Browse industrial auctions, create lots, manage bidder participation and bid online.",
 };
 
 export default function Home() {

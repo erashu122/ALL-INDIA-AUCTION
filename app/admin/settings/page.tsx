@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ThemeSwitch } from "@/components/layout/theme-switch";
 
 type SettingsTab =
   | "general"
@@ -202,7 +203,7 @@ export default function AdminSettingsPage() {
   const [showNotice, setShowNotice] = useState(false);
 
   const [settings, setSettings] = useState({
-    platformName: "AuctionSphere",
+    platformName: "Procurex Auction",
     supportEmail: "",
     supportPhone: "",
     defaultCurrency: "INR",
@@ -811,8 +812,11 @@ export default function AdminSettingsPage() {
                 <div>
                   <SectionHeading
                     title="Interface Preferences"
-                    description="Preview options for the admin interface."
+                    description="Choose the color theme for this browser."
                   />
+                  <Field label="Color theme" description="Applies to the public site and all portals on this browser.">
+                    <ThemeSwitch />
+                  </Field>
 
                   <ToggleRow
                     title="Compact Layout"
@@ -829,9 +833,7 @@ export default function AdminSettingsPage() {
                   />
 
                   <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-600">
-                    Appearance controls currently preview their state only.
-                    They do not change the global application theme or save
-                    preferences between visits.
+                    The color theme is saved immediately. Compact Layout and Show Help Text are previews.
                   </div>
                 </div>
               ) : null}

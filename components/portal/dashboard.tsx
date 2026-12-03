@@ -324,7 +324,7 @@ export async function PortalDashboard({
     <section className="mx-auto w-full max-w-7xl space-y-6">
       <div className="flex flex-col justify-between gap-5 border-b border-[var(--color-border)] pb-6 md:flex-row md:items-end">
         <div>
-          <p className="text-sm font-medium text-[var(--color-primary)]">
+          <p className="text-sm font-medium text-[var(--color-brand-text)]">
             Welcome back, {user.name}
           </p>
 
@@ -380,7 +380,7 @@ export async function PortalDashboard({
             {isAdmin && (
               <Link
                 href="/admin/auctions"
-                className="text-sm font-medium text-[var(--color-primary)] hover:underline"
+                className="text-sm font-medium text-[var(--color-brand-text)] hover:underline"
               >
                 View all auctions
               </Link>
@@ -405,7 +405,7 @@ export async function PortalDashboard({
                         <TableCell>
                           <Link
                             href={`/admin/auctions/${auction.id}`}
-                            className="font-medium text-[var(--color-primary)] hover:underline"
+                            className="font-medium text-[var(--color-brand-text)] hover:underline"
                           >
                             {auction.title}
                           </Link>

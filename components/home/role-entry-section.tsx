@@ -27,7 +27,7 @@ export function RoleEntrySection() {
         <div className="grid gap-5 md:grid-cols-2">
           {roleEntries.map((entry) => (
             <Card key={entry.role}>
-              <p className="text-sm font-semibold uppercase text-[var(--color-primary)]">
+              <p className="text-sm font-semibold uppercase text-[var(--color-brand-text)]">
                 {entry.role}
               </p>
               <h2 className="mt-3 text-2xl font-semibold text-[var(--color-text)]">

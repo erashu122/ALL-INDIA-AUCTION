@@ -8,10 +8,10 @@ type BadgeProps = React.HTMLAttributes<HTMLSpanElement> & {
 
 const variants: Record<BadgeVariant, string> = {
   neutral: "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]",
-  primary: "bg-[#dff5f2] text-[var(--color-primary-strong)]",
-  success: "bg-[#dcfae6] text-[var(--color-success)]",
-  warning: "bg-[#fff1d6] text-[var(--color-warning)]",
-  danger: "bg-[#fee4e2] text-[var(--color-danger)]",
+  primary: "bg-[var(--tint-brand)] text-[var(--color-brand-text)]",
+  success: "bg-[var(--tint-success)] text-[var(--color-success)]",
+  warning: "bg-[var(--tint-warning)] text-[var(--color-warning)]",
+  danger: "bg-[var(--tint-danger)] text-[var(--color-danger)]",
 };
 
 export function Badge({ className, variant = "neutral", ...props }: BadgeProps) {

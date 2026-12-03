@@ -48,7 +48,7 @@ export function AuctionCreateWorkspace() {
   return (
     <section className="mx-auto w-full max-w-7xl">
       <header className="border-b border-[var(--color-border)] pb-6">
-        <p className="text-sm font-medium text-[var(--color-primary)]">
+        <p className="text-sm font-medium text-[var(--color-brand-text)]">
           Platform operations
         </p>
         <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">
@@ -187,14 +187,14 @@ export function AuctionManagementWorkspace({ auctionId }: { auctionId: string })
   return (
     <section className="mx-auto w-full max-w-7xl">
       <header className="border-b border-[var(--color-border)] pb-6">
-        <p className="text-sm font-medium text-[var(--color-primary)]">Auction management</p>
+        <p className="text-sm font-medium text-[var(--color-brand-text)]">Auction management</p>
         <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Auction workspace</h1>
         <p className="mt-2 text-sm text-[var(--color-text-muted)]">Reference: {auctionId}</p>
       </header>
       <div className="mt-6 overflow-x-auto border-b border-[var(--color-border)]">
         <div aria-label="Auction management" className="flex min-w-max gap-1" role="tablist">
           {managementTabs.map((tab, index) => (
-            <button aria-selected={index === 0} className={index === 0 ? "border-b-2 border-[var(--color-primary)] px-3 py-3 text-sm font-medium text-[var(--color-primary)]" : "px-3 py-3 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]"} key={tab} role="tab" type="button">{tab}</button>
+            <button aria-selected={index === 0} className={index === 0 ? "border-b-2 border-[var(--color-primary)] px-3 py-3 text-sm font-medium text-[var(--color-brand-text)]" : "px-3 py-3 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]"} key={tab} role="tab" type="button">{tab}</button>
           ))}
         </div>
       </div>

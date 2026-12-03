@@ -13,7 +13,7 @@ export default async function VendorLayout({
       <main className="min-h-screen bg-[var(--color-surface-muted)] px-4 py-10">
         <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-xl items-center">
           <div className="w-full rounded-2xl border border-[var(--color-border)] bg-white p-8 text-center shadow-sm">
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[var(--color-primary)]">
+            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[var(--color-brand-text)]">
               Security
             </p>
 

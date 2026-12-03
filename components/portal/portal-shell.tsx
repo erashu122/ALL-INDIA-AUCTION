@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { signOutAction } from "@/app/login/actions";
+import { ThemeSwitch } from "@/components/layout/theme-switch";
 import { portalDefinitions, type PortalKind } from "@/config/portals";
 import { roleHasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -45,12 +46,13 @@ export function PortalShell({ children, portal, user }: PortalShellProps) {
           >
             Menu
           </button>
-          <Link className="truncate text-base font-semibold text-[var(--color-secondary)]" href={portal === "admin" ? "/admin" : `/${portal}`}>
-            AuctionSphere <span className="hidden font-normal text-[var(--color-text-muted)] sm:inline">/ {definition.shortLabel}</span>
+          <Link className="truncate text-base font-semibold text-[var(--color-brand-text)]" href={portal === "admin" ? "/admin" : `/${portal}`}>
+            Procurex Auction <span className="hidden font-normal text-[var(--color-text-muted)] sm:inline">/ {definition.shortLabel}</span>
           </Link>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeSwitch />
           <div className="relative">
             <button
               aria-expanded={notificationsOpen}

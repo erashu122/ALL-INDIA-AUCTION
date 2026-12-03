@@ -18,7 +18,7 @@ const variants: Record<CtaLinkVariant, string> = {
   outline:
     "border border-[var(--color-border)] bg-white text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]",
   light:
-    "bg-white text-[var(--color-secondary)] hover:bg-[var(--color-surface-muted)]",
+    "bg-white text-[var(--color-brand-text)] hover:bg-[var(--color-surface-muted)]",
 };
 
 export function CtaLink({

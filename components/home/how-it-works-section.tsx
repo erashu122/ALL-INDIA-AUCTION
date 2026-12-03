@@ -29,7 +29,7 @@ export function HowItWorksSection() {
     <Section className="bg-white" id="how-it-works">
       <Container>
         <SectionHeading
-          description="A simple high-level flow for the public website. Full workflow logic will be added later."
+          description="Set up your lots, approve participation, and review results from the same workspace."
           eyebrow="How it works"
           title="From setup to completion"
         />
@@ -39,7 +39,7 @@ export function HowItWorksSection() {
               className="relative rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-white p-5"
               key={step.number}
             >
-              <div className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] bg-[#dff5f2] text-sm font-semibold text-[var(--color-primary-strong)]">
+              <div className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] bg-[var(--tint-brand)] text-sm font-semibold text-[var(--color-brand-text)]">
                 {step.number}
               </div>
               <h3 className="mt-5 text-lg font-semibold text-[var(--color-text)]">

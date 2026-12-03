@@ -12,7 +12,7 @@ export function SectionHeading({
   return (
     <div className="max-w-2xl">
       {eyebrow ? (
-        <p className="text-sm font-semibold uppercase text-[var(--color-primary)]">
+        <p className="text-sm font-semibold uppercase text-[var(--color-brand-text)]">
           {eyebrow}
         </p>
       ) : null}

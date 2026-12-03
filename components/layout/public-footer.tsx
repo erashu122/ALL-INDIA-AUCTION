@@ -35,17 +35,13 @@ const footerSections = [
     title: "Support",
     links: [{ label: "Help Center", href: "/contact" }],
   },
-  {
-    title: "Legal",
-    links: [{ label: "Legal Placeholder", href: "/contact" }],
-  },
 ] as const;
 
 export function PublicFooter() {
   return (
     <footer className="border-t border-[var(--color-border)] bg-white">
       <Container className="py-12" size="wide">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
           {footerSections.map((section) => (
             <nav aria-label={section.title} key={section.title}>
               <h2 className="text-sm font-semibold text-[var(--color-text)]">
@@ -67,7 +63,7 @@ export function PublicFooter() {
           ))}
         </div>
         <div className="mt-10 border-t border-[var(--color-border)] pt-6 text-sm text-[var(--color-text-muted)]">
-          Procurex Auction. Temporary brand placeholder.
+          Procurex Auction
         </div>
       </Container>
     </footer>

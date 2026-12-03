@@ -21,7 +21,7 @@ export default function ForgotPasswordPage() {
     <main className="grid min-h-screen bg-[var(--background)] lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.8fr)]">
       <section className="hidden border-r border-[var(--color-border)] bg-[var(--color-secondary)] px-12 py-16 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="text-xl font-semibold tracking-[0.02em]">
-          AuctionSphere
+          Procurex Auction
         </div>
 
         <div className="max-w-md">
@@ -47,11 +47,11 @@ export default function ForgotPasswordPage() {
       <section className="flex items-center justify-center px-5 py-10 sm:px-8">
         <div className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-white p-6 shadow-[var(--shadow-md)] sm:p-8">
           <div className="mb-8">
-            <p className="text-lg font-semibold text-[var(--color-secondary)] lg:hidden">
-              AuctionSphere
+            <p className="text-lg font-semibold text-[var(--color-brand-text)] lg:hidden">
+              Procurex Auction
             </p>
 
-            <p className="mt-5 text-sm font-medium text-[var(--color-primary)]">
+            <p className="mt-5 text-sm font-medium text-[var(--color-brand-text)]">
               Account recovery
             </p>
 
@@ -104,7 +104,7 @@ export default function ForgotPasswordPage() {
             <p className="text-center text-sm text-[var(--color-text-muted)]">
               Remember your password?{" "}
               <Link
-                className="font-medium text-[var(--color-primary)] hover:underline"
+                className="font-medium text-[var(--color-brand-text)] hover:underline"
                 href="/login"
               >
                 Back to sign in

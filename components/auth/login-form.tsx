@@ -55,7 +55,7 @@ export function LoginForm() {
           </label>
 
           <Link
-            className="text-sm font-medium text-[var(--color-primary)] hover:underline"
+            className="text-sm font-medium text-[var(--color-brand-text)] hover:underline"
             href="/forgot-password"
           >
             Forgot password?
@@ -75,7 +75,7 @@ export function LoginForm() {
 
           <button
             aria-label={showPassword ? "Hide password" : "Show password"}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium text-[var(--color-primary)] hover:bg-[var(--color-surface-muted)]"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium text-[var(--color-brand-text)] hover:bg-[var(--color-surface-muted)]"
             onClick={() => setShowPassword((current) => !current)}
             type="button"
           >
@@ -110,7 +110,7 @@ export function LoginForm() {
       <p className="text-center text-sm text-[var(--color-text-muted)]">
         New to the platform?{" "}
         <Link
-          className="font-medium text-[var(--color-primary)] hover:underline"
+          className="font-medium text-[var(--color-brand-text)] hover:underline"
           href="/register"
         >
           Register your organization

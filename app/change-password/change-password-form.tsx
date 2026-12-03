@@ -41,7 +41,7 @@ export function ChangePasswordForm() {
       <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md items-center">
         <div className="w-full rounded-2xl border border-[var(--color-border)] bg-white p-6 shadow-sm sm:p-8">
           <div className="mb-8">
-            <p className="mb-2 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--color-primary)]">
+            <p className="mb-2 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--color-brand-text)]">
               Security
             </p>
 
@@ -90,7 +90,7 @@ export function ChangePasswordForm() {
                   type="button"
                   onClick={() => setShowPassword((value) => !value)}
                   disabled={isPending || state.success}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-[var(--color-primary)] hover:underline disabled:opacity-50"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-[var(--color-brand-text)] hover:underline disabled:opacity-50"
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -123,7 +123,7 @@ export function ChangePasswordForm() {
                     setShowConfirmPassword((value) => !value)
                   }
                   disabled={isPending || state.success}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-[var(--color-primary)] hover:underline disabled:opacity-50"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-[var(--color-brand-text)] hover:underline disabled:opacity-50"
                 >
                   {showConfirmPassword ? "Hide" : "Show"}
                 </button>

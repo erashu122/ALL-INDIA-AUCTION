@@ -10,7 +10,7 @@ export function ErrorState({ title, description, className }: ErrorStateProps) {
   return (
     <div
       className={cn(
-        "rounded-[var(--radius-lg)] border border-[#fecdca] bg-[#fffbfa] p-6",
+        "rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--tint-danger)] p-6",
         className,
       )}
       role="alert"
