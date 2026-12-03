@@ -5,7 +5,7 @@ import { roleHasPermission } from "../lib/permissions.ts";
 import { prisma } from "../lib/prisma.ts";
 import type { AuthenticatedUser } from "../types/auth.ts";
 import { effectiveLotDeadline, extendLotDeadlines, liveAuctionStatuses, liveNotice, lockAuction, noticeActions } from "./auction-live-state.ts";
-import { acceptedBidStatuses } from "./event-bid-permissions.ts";
+import { acceptedBidStatuses, assignedLotFilter } from "./event-bid-permissions.ts";
 import { chooseProxyBid } from "./proxy-bid-pricing.ts";
 
 export class LiveAuctionError extends Error {}
@@ -32,19 +32,6 @@ function eligibleForAuction(vendorOrganizationId: string): Prisma.AuctionWhereIn
   return {
     participations: { some: { vendorOrganizationId, ...approvedParticipation } },
     OR: [{ emdRequired: false }, { emdRecords: { some: { vendorOrganizationId, status: "VERIFIED" } } }],
-  };
-}
-
-function lotAccess(vendorOrganizationId: string): Prisma.AuctionItemWhereInput {
-  return {
-    status: "ACTIVE",
-    OR: [
-      { bidPermissions: { some: { allowed: true, participation: { vendorOrganizationId, ...approvedParticipation } } } },
-      {
-        auction: { participations: { some: { vendorOrganizationId, ...approvedParticipation, allLotsAllowed: true } } },
-        bidPermissions: { none: { allowed: false, participation: { vendorOrganizationId } } },
-      },
-    ],
   };
 }
 
@@ -75,7 +62,7 @@ export async function listVendorLiveAuctions(actor: AuthenticatedUser) {
 export function vendorLiveAuctionFilter(organizationId: string, now: Date): Prisma.AuctionWhereInput {
   return {
     ...eligibleForAuction(organizationId),
-    items: { some: { AND: [lotAccess(organizationId), { OR: [{ biddingEndsAt: null }, { biddingEndsAt: { gt: now } }] }] } },
+    items: { some: { AND: [assignedLotFilter(organizationId), { OR: [{ biddingEndsAt: null }, { biddingEndsAt: { gt: now } }] }] } },
     status: { in: [...liveStatuses] },
     type: { in: [...priceTypes] },
     scheduledStartAt: { lte: now },
@@ -85,7 +72,7 @@ export function vendorLiveAuctionFilter(organizationId: string, now: Date): Pris
 
 export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: string) {
   const organizationId = await vendorId(actor);
-  const accessibleLots = lotAccess(organizationId);
+  const accessibleLots = assignedLotFilter(organizationId);
   const header = await prisma.auction.findFirst({
     where: { id: auctionId, ...eligibleForAuction(organizationId), status: { in: [...roomStatuses] }, items: { some: accessibleLots } },
     select: { type: true },
@@ -179,7 +166,7 @@ async function openBidContext(tx: Prisma.TransactionClient, organizationId: stri
   await lockAuction(tx, auctionId);
   const auction = await tx.auction.findFirst({
     where: { id: auctionId, ...eligibleForAuction(organizationId), status: { in: [...liveStatuses] } },
-    include: { items: { where: { id: lotId, ...lotAccess(organizationId) } } },
+    include: { items: { where: { id: lotId, ...assignedLotFilter(organizationId) } } },
   });
   const now = new Date();
   if (!auction || now < auction.scheduledStartAt || now >= auction.scheduledEndAt) {

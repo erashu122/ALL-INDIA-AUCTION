@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { roleHasPermission } from "../lib/permissions.ts";
 import { prisma } from "../lib/prisma.ts";
 import type { AuthenticatedUser } from "../types/auth.ts";
+import { liveAuctionStatuses, lockAuction } from "./auction-live-state.ts";
+import { assignedLotFilter } from "./event-bid-permissions.ts";
 
 export class EmdError extends Error {}
 
@@ -41,6 +43,7 @@ export async function listEmdRecords(actor: AuthenticatedUser, filters: {
   const where = {
     required: true, vendorOrganizationId, auctionId: filters.auctionId, status: filters.status,
   } satisfies Prisma.EmdRecordWhereInput;
+  const now = new Date();
 
   const [records, counts] = await Promise.all([
     prisma.emdRecord.findMany({
@@ -50,7 +53,11 @@ export async function listEmdRecords(actor: AuthenticatedUser, filters: {
         id: true, amount: true, currency: true, status: true, paymentReference: true,
         submittedAt: true, verifiedAt: true, rejectedAt: true,
         auction: {
-          select: { id: true, auctionNumber: true, title: true, status: true, timezone: true, currency: true, scheduledEndAt: true },
+          select: {
+            id: true, auctionNumber: true, title: true, type: true, status: true, timezone: true, currency: true,
+            scheduledEndAt: true, securityDepositRequirement: true,
+            items: vendorOrganizationId ? { where: emdLotFilter(vendorOrganizationId, now), select: { id: true }, take: 1 } : false,
+          },
         },
         vendorOrganization: { select: { legalName: true, displayName: true } },
         participation: { select: { status: true } },
@@ -79,12 +86,55 @@ export async function listEmdRecords(actor: AuthenticatedUser, filters: {
   ]));
   return {
     counts: Object.fromEntries(counts.map(({ status, _count }) => [status, _count._all])),
-    records: records.map((record) => ({
-      ...record,
-      rejectionReason: reasons.get(record.id),
-      canRefund: record.status === "VERIFIED" && refundAllowed(record.auction.status, record.auction.scheduledEndAt),
-    })),
+    records: records.map(({ auction, ...record }) => {
+      const { securityDepositRequirement, items, ...event } = auction;
+      const hasAccess = record.participation?.status === "APPROVED" && Boolean(items?.length);
+      const open = depositWindowOpen(event, now);
+      const canSubmit = !admin && hasAccess && open && Boolean(record.amount?.gt(0)) && (record.status === "PENDING" || record.status === "REJECTED");
+      return {
+        ...record,
+        auction: event,
+        canSubmit,
+        paymentInstructions: canSubmit && event.type !== "RANK" ? securityDepositRequirement : null,
+        submissionUnavailable: admin || canSubmit || (record.status !== "PENDING" && record.status !== "REJECTED") ? undefined
+          : !hasAccess ? "This deposit requires an active lot assignment. Contact the event organizer."
+            : event.status === "APPROVED" ? "Deposit submission opens when the event is published."
+              : !open ? "Deposit submission is closed for this event." : "The organizer needs to confirm the deposit amount.",
+        rejectionReason: reasons.get(record.id),
+        canRefund: record.status === "VERIFIED" && refundAllowed(event.status, event.scheduledEndAt),
+      };
+    }),
   };
+}
+
+function depositWindowOpen(auction: { status: string; scheduledEndAt: Date }, now: Date) {
+  return liveAuctionStatuses.some((status) => status === auction.status) && auction.scheduledEndAt > now;
+}
+
+function emdLotFilter(vendorOrganizationId: string, now: Date): Prisma.AuctionItemWhereInput {
+  return { AND: [assignedLotFilter(vendorOrganizationId), { OR: [{ biddingEndsAt: null }, { biddingEndsAt: { gt: now } }] }] };
+}
+
+export async function updateEmdInstructions(actor: AuthenticatedUser, auctionId: string, instructions: string) {
+  if (!isReviewer(actor) || !roleHasPermission(actor.role, "AUCTIONS:MANAGE")) throw new EmdError("Only payment administrators can edit EMD instructions.");
+  const value = instructions.trim();
+  if (value.length > 2_000) throw new EmdError("Keep the payment instructions to 2,000 characters or fewer.");
+  return prisma.$transaction(async (tx) => {
+    await lockAuction(tx, auctionId);
+    const now = new Date();
+    const result = await tx.auction.updateMany({
+      where: {
+        id: auctionId, type: { in: ["FORWARD", "REVERSE"] }, emdRequired: true,
+        status: { in: ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "APPROVED", ...liveAuctionStatuses] }, scheduledEndAt: { gt: now },
+      },
+      data: { securityDepositRequirement: value || null, updatedById: actor.id },
+    });
+    if (!result.count) throw new EmdError("This event is unavailable for EMD instruction updates.");
+    await tx.auditLog.create({ data: {
+      actorUserId: actor.id, action: "EMD_INSTRUCTIONS_UPDATED", entityType: "AUCTION", entityId: auctionId,
+      newValue: { configured: Boolean(value) },
+    } });
+  });
 }
 
 function refundAllowed(auctionStatus: string, endsAt: Date) {
@@ -111,7 +161,7 @@ export async function updateEmdRecord(actor: AuthenticatedUser, id: string, comm
 
   return prisma.$transaction(async (tx) => {
     // Share the auction lock with bid placement and result declaration.
-    await tx.$queryRaw`SELECT id FROM "Auction" WHERE id = ${location.auctionId} FOR UPDATE`;
+    await lockAuction(tx, location.auctionId);
     const record = await tx.emdRecord.findFirst({
       where: { id, vendorOrganizationId, required: true },
       include: { auction: { select: { status: true, scheduledEndAt: true, currency: true } }, participation: { select: { id: true, status: true } } },
@@ -128,12 +178,13 @@ export async function updateEmdRecord(actor: AuthenticatedUser, id: string, comm
       update = { ...update, reviewedBy: { connect: { id: actor.id } } };
       eligibility = "INELIGIBLE";
     } else {
-      if (record.participation?.status !== "APPROVED"
-        || !["PUBLISHED", "UPCOMING", "LIVE", "EXTENDED"].includes(record.auction.status)
-        || now >= record.auction.scheduledEndAt) {
+      if (record.participation?.status !== "APPROVED" || !depositWindowOpen(record.auction, now)) {
         throw new EmdError("An approved participation in an open auction is required.");
       }
       if (command === "submit") {
+        if (!vendorOrganizationId || !await tx.auctionItem.findFirst({
+          where: { auctionId: record.auctionId, ...emdLotFilter(vendorOrganizationId, now) }, select: { id: true },
+        })) throw new EmdError("Your party needs access to at least one lot before submitting a deposit.");
         if (record.status !== "PENDING" && record.status !== "REJECTED") throw new EmdError("This deposit has already been submitted.");
         const used = await tx.emdRecord.findFirst({
           where: { auctionId: record.auctionId, id: { not: id }, paymentReference: { equals: value, mode: "insensitive" }, status: { in: ["SUBMITTED", "VERIFIED", "REFUNDED"] } },

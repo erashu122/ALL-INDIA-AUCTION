@@ -17,6 +17,7 @@ export default async function VendorLivePage() {
       <header>
         <h1 className="text-2xl font-semibold">Live auctions</h1>
         <p className="mt-2 text-sm text-slate-600">Join a live auction after participation and any required deposit are approved.</p>
+        <Link className="mt-2 inline-flex text-sm font-medium text-[var(--color-brand-text)] hover:underline" href="/vendor/payments">Check or submit your EMD</Link>
       </header>
       {auctions.length ? (
         <div className="grid gap-4 md:grid-cols-2">

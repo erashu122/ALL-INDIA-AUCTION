@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { AuctionDraftDetail } from "@/components/portal";
 import { DeclareAuctionResults } from "@/components/portal/declare-auction-results";
+import { EmdInstructionsForm } from "@/components/portal/emd-instructions-form";
 import { Card } from "@/components/ui";
 import { requirePortalAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -54,6 +55,9 @@ export default async function AdminAuctionDetailsPage({
           <Link className="inline-block text-sm font-medium text-[var(--color-brand-text)] hover:underline" href={`/admin/auctions/${auctionId}/bid-permissions`}>Manage vendor permissions</Link>
         </Card>
       )}
+      {auction.emdRequired && auction.type !== "RANK" && auction.scheduledEndAt > new Date()
+        && ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "APPROVED", "PUBLISHED", "UPCOMING", "LIVE", "EXTENDED"].includes(auction.status)
+        && <EmdInstructionsForm auctionId={auctionId} instructions={auction.securityDepositRequirement} />}
       <AuctionDraftDetail auction={auction} files={files} history={decision?.history} portal="admin" rejectionReason={decision?.rejectionReason} />
       {(canDeclare || results.length > 0) && (
         <section className="mx-auto max-w-5xl">

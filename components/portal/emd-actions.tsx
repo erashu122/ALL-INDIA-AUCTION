@@ -7,7 +7,7 @@ import { Alert, Button, Input } from "@/components/ui";
 import type { EmdCommand } from "@/services/emd";
 
 const commands = {
-  submit: { label: "Submit transfer reference", field: "Bank transfer reference", maxLength: 80 },
+  submit: { label: "Submit EMD reference", field: "UTR / transaction reference", maxLength: 80 },
   verify: { label: "Verify deposit", field: "", maxLength: 0 },
   reject: { label: "Reject deposit", field: "Rejection reason", maxLength: 500 },
   refund: { label: "Record completed refund", field: "Refund transfer reference", maxLength: 80 },

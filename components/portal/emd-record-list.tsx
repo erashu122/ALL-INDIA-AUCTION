@@ -27,7 +27,8 @@ export function EmdRecordList({ records, admin }: { records: Records; admin: boo
               <div>
                 <p className="text-sm text-slate-600">{record.auction.auctionNumber}</p>
                 <h2 className="mt-1 text-lg font-semibold">
-                  {admin ? <Link className="hover:underline" href={`/admin/auctions/${record.auction.id}`}>{record.auction.title}</Link> : record.auction.title}
+                  {admin ? <Link className="hover:underline" href={`/admin/auctions/${record.auction.id}`}>{record.auction.title}</Link>
+                    : open ? <Link className="hover:underline" href={`/vendor/auctions/${record.auction.id}`}>{record.auction.title}</Link> : record.auction.title}
                 </h2>
                 {admin && <p className="mt-1 text-sm text-slate-600">{record.vendorOrganization.displayName ?? record.vendorOrganization.legalName}</p>}
               </div>
@@ -51,7 +52,18 @@ export function EmdRecordList({ records, admin }: { records: Records; admin: boo
               </div>
             )}
             {admin && record.canRefund && <EmdAction id={record.id} command="refund" />}
-            {!admin && open && (status === "PENDING" || status === "REJECTED") && <EmdAction id={record.id} command="submit" />}
+            {!admin && record.canSubmit && (
+              <div className="space-y-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-4">
+                <h3 className="font-semibold">How to submit your EMD</h3>
+                {record.paymentInstructions ? (
+                  <p className="whitespace-pre-wrap break-words text-sm">{record.paymentInstructions}</p>
+                ) : <p className="text-sm">Ask the event organizer for the approved payment details before transferring the deposit.</p>}
+                <p className="text-sm text-[var(--color-text-muted)]">After completing the transfer, enter the UTR or transaction reference below. The organizer will verify it before your bidding access opens.</p>
+                <EmdAction id={record.id} command="submit" />
+              </div>
+            )}
+            {record.submissionUnavailable && <p className="text-sm text-[var(--color-text-muted)]">{record.submissionUnavailable}</p>}
+            {!admin && status === "SUBMITTED" && <p className="text-sm text-[var(--color-text-muted)]">Your reference is with the organizer for verification.</p>}
           </Card>
         );
       })}

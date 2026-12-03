@@ -9,6 +9,19 @@ export class EventBidPermissionError extends Error {}
 
 export const acceptedBidStatuses = ["SUBMITTED", "ACCEPTED"] as const;
 
+export function assignedLotFilter(vendorOrganizationId: string): Prisma.AuctionItemWhereInput {
+  return {
+    status: "ACTIVE",
+    OR: [
+      { bidPermissions: { some: { allowed: true, participation: { vendorOrganizationId, status: "APPROVED" } } } },
+      {
+        auction: { participations: { some: { vendorOrganizationId, status: "APPROVED", allLotsAllowed: true } } },
+        bidPermissions: { none: { allowed: false, participation: { vendorOrganizationId } } },
+      },
+    ],
+  };
+}
+
 function assertEventManager(actor: AuthenticatedUser) {
   if ((actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN") || actor.mustChangePassword
     || !roleHasPermission(actor.role, "AUCTIONS:MANAGE")) {

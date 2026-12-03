@@ -108,6 +108,7 @@ export function DraftAuctionForm({
   portal = "client",
 }: DraftAuctionFormProps) {
   const eventOnly = portal === "admin";
+  const [emdRequired, setEmdRequired] = useState(initial?.emdRequired ?? false);
   const [clientChoice, setClientChoice] = useState(initial?.clientOrganizationId ?? (eventOnly && !clientOrganizations?.length ? "new-client" : ""));
   const [scheduledStartAt, setScheduledStartAt] = useState(initial?.scheduledStartAt ?? "");
   const [scheduledEndAt, setScheduledEndAt] = useState(initial?.scheduledEndAt ?? "");
@@ -998,19 +999,17 @@ export function DraftAuctionForm({
 
       {/* EMD */}
 
-      {isForward ? (
+      {!isRank ? (
         <Card className="grid gap-4 md:grid-cols-2">
           <SectionTitle
             title="7. EMD & Security"
-            description="EMD is available for Forward Auctions."
+            description="Vendors submit a deposit reference for admin verification."
           />
 
           <label className="flex items-center gap-2 self-end text-sm font-medium">
             <input
-              defaultChecked={
-                initial?.emdRequired ??
-                false
-              }
+              checked={emdRequired}
+              onChange={(event) => setEmdRequired(event.target.checked)}
               name="emdRequired"
               type="checkbox"
             />
@@ -1022,13 +1021,14 @@ export function DraftAuctionForm({
             error={fieldError(
               "emdAmount",
             )}
-            label="EMD amount"
+            label={`EMD amount${emdRequired ? " (required)" : ""}`}
           >
             <Input
               defaultValue={
                 initial?.emdAmount ?? ""
               }
               inputMode="decimal"
+              required={emdRequired}
               name="emdAmount"
               placeholder="Enter EMD amount"
             />
@@ -1036,7 +1036,7 @@ export function DraftAuctionForm({
 
           <Field
             className="md:col-span-2"
-            label="Security / deposit requirement"
+            label="EMD payment instructions"
           >
             <Textarea
               defaultValue={
@@ -1044,7 +1044,8 @@ export function DraftAuctionForm({
                 ""
               }
               name="securityDepositRequirement"
-              placeholder="Optional security/deposit requirements"
+              placeholder="Enter the approved payment method and beneficiary details for vendors."
+              maxLength={2_000}
               rows={3}
             />
           </Field>
