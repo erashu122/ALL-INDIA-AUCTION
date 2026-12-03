@@ -33,6 +33,8 @@ export type DraftAuctionInput = {
   description?: string;
   emdAmount?: number;
   emdRequired: boolean;
+  gmbApprovalRequired?: boolean;
+  vendorDocumentRequired?: boolean;
   endAt: Date;
   extensionDurationMinutes?: number;
   items: readonly DraftAuctionItemInput[];
@@ -205,13 +207,8 @@ export function validateDraftAuctionInput(
     errors,
   );
 
-  const emdAmount = parseOptionalMoney(
-    values.emdAmount,
-    "emdAmount",
-    errors,
-  );
-
-  const emdRequired = values.emdRequired === "on";
+  const emdRequired = type === "FORWARD" && values.emdRequired === "on";
+  const emdAmount = emdRequired ? parseOptionalMoney(values.emdAmount, "emdAmount", errors) : undefined;
   const autoExtensionEnabled = values.autoExtensionEnabled === "on";
 
   const extensionDuration = clean(values.extensionDurationMinutes);
@@ -622,6 +619,8 @@ export async function getAuthorizedAuctionDraft(
       emdRequired: true,
       emdAmount: true,
       emdCurrency: true,
+      gmbApprovalRequired: true,
+      vendorDocumentRequired: true,
       securityDepositRequirement: true,
       clientOrganization: {
         select: {
@@ -696,6 +695,9 @@ export async function createDraftAuction(
   }
   const selectedClientId = newClientName ? undefined : await resolveClientOrganization(actor, input.clientOrganizationId);
 
+  const emdRequired = input.type === "FORWARD" && input.emdRequired;
+  const gmbApprovalRequired = roleHasPermission(actor.role, "AUCTIONS:APPROVE") ? input.gmbApprovalRequired ?? true : true;
+
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await prisma.$transaction(async (tx) => {
@@ -759,14 +761,12 @@ export async function createDraftAuction(
             extensionDurationMinutes:
               input.extensionDurationMinutes,
 
-            emdRequired: input.emdRequired,
-            emdAmount: input.emdAmount,
-            emdCurrency: input.emdRequired
-              ? input.currency
-              : undefined,
-
-            securityDepositRequirement:
-              input.securityDepositRequirement,
+            emdRequired,
+            emdAmount: emdRequired ? input.emdAmount : undefined,
+            emdCurrency: emdRequired ? input.currency : undefined,
+            securityDepositRequirement: emdRequired ? input.securityDepositRequirement : undefined,
+            gmbApprovalRequired,
+            vendorDocumentRequired: input.type === "FORWARD" && (input.vendorDocumentRequired ?? false),
 
             createdById: actor.id,
 
@@ -873,6 +873,9 @@ export async function updateDraftAuction(
     );
   }
 
+  const emdRequired = input.type === "FORWARD" && input.emdRequired;
+  const gmbApprovalRequired = roleHasPermission(actor.role, "AUCTIONS:APPROVE") ? input.gmbApprovalRequired : undefined;
+
   return prisma.$transaction(async (tx) => {
     const update = await tx.auction.updateMany({
       where: {
@@ -925,14 +928,12 @@ export async function updateDraftAuction(
         extensionDurationMinutes:
           input.extensionDurationMinutes,
 
-        emdRequired: input.emdRequired,
-        emdAmount: input.emdAmount,
-        emdCurrency: input.emdRequired
-          ? input.currency
-          : null,
-
-        securityDepositRequirement:
-          input.securityDepositRequirement,
+        emdRequired,
+        emdAmount: emdRequired ? input.emdAmount : null,
+        emdCurrency: emdRequired ? input.currency : null,
+        securityDepositRequirement: emdRequired ? input.securityDepositRequirement ?? null : null,
+        gmbApprovalRequired,
+        vendorDocumentRequired: input.type === "FORWARD" ? input.vendorDocumentRequired : false,
 
         updatedById: actor.id,
       },
@@ -967,6 +968,7 @@ export async function updateDraftAuction(
         newValue: {
           auctionNumber:
             existing.auctionNumber,
+          ...(gmbApprovalRequired !== undefined ? { gmbApprovalRequired } : {}),
           itemCount: options.preserveItems ? await tx.auctionItem.count({ where: { auctionId } }) : input.items.length,
         },
       },

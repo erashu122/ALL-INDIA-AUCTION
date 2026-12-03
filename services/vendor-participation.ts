@@ -8,7 +8,7 @@ import { assignedLotFilter } from "./event-bid-permissions.ts";
 
 export class VendorParticipationError extends Error {}
 
-async function vendorOrganization(actor: AuthenticatedUser) {
+export async function vendorOrganization(actor: AuthenticatedUser) {
   if (actor.role !== "VENDOR" || actor.mustChangePassword || !roleHasPermission(actor.role, "AUCTIONS:PARTICIPATE")) throw new VendorParticipationError("You are not allowed to participate in auctions.");
   const membership = await prisma.userOrganization.findFirst({ where: { userId: actor.id, isPrimary: true, organization: { type: "VENDOR", isActive: true } }, select: { organizationId: true } });
   if (!membership) throw new VendorParticipationError("Your active vendor organization is unavailable.");
@@ -34,9 +34,9 @@ export async function getVendorAuctionEligibility(actor: AuthenticatedUser, auct
   const auction = await prisma.auction.findFirst({
     where: { id: auctionId, ...vendorAuctionVisibility(vendorOrganizationId) },
     select: {
-      status: true, visibility: true, participationType: true, participationDeadlineAt: true, scheduledStartAt: true, emdRequired: true,
+      status: true, visibility: true, participationType: true, participationDeadlineAt: true, scheduledStartAt: true, emdRequired: true, vendorDocumentRequired: true,
       items: { where: assignedLotFilter(vendorOrganizationId), select: { id: true }, take: 1 },
-      participations: { where: { vendorOrganizationId }, select: { id: true, status: true, eligibilityStatus: true, emdRecords: { select: { status: true } } } },
+      participations: { where: { vendorOrganizationId }, select: { id: true, status: true, eligibilityStatus: true, emdRecords: { select: { status: true } }, verificationDocument: { select: { verifiedAt: true } } } },
     },
   });
   if (!auction) return { allowed: false, canRequestParticipation: false, eligible: false, reason: "This auction is not available for participation.", vendorOrganizationId };
@@ -44,7 +44,8 @@ export async function getVendorAuctionEligibility(actor: AuthenticatedUser, auct
   if (participation) {
     const emdStatus = participation.emdRecords[0]?.status ?? (auction.emdRequired ? "PENDING" : "NOT_REQUIRED");
     const eligible = participation.status === "APPROVED" && participation.eligibilityStatus === "ELIGIBLE" && auction.items.length > 0
-      && (!auction.emdRequired || emdStatus === "VERIFIED");
+      && (!auction.emdRequired || emdStatus === "VERIFIED")
+      && (!auction.vendorDocumentRequired || Boolean(participation.verificationDocument?.verifiedAt));
     let reason = "Participation is awaiting approval.";
     if (participation.status === "REJECTED") {
       reason = "Participation was rejected.";
@@ -54,6 +55,8 @@ export async function getVendorAuctionEligibility(actor: AuthenticatedUser, auct
       reason = "You do not currently have access to any lots in this event.";
     } else if (eligible) {
       reason = "You are eligible to bid when the auction opens.";
+    } else if (participation.status === "APPROVED" && auction.vendorDocumentRequired && !participation.verificationDocument?.verifiedAt) {
+      reason = "Vendor document verification is required before bidding.";
     } else if (participation.status === "APPROVED" && auction.emdRequired) {
       const depositMessages: Record<string, string> = {
         PENDING: "Participation approved. Submit your deposit reference under Payments.",
@@ -100,8 +103,11 @@ export async function getVendorDiscoverableAuctions(actor: AuthenticatedUser) {
     orderBy: [{ scheduledStartAt: "asc" }, { id: "asc" }], take: 100,
     select: {
       id: true, auctionNumber: true, title: true, type: true, scheduledStartAt: true, scheduledEndAt: true, timezone: true,
-      currency: true, emdRequired: true, emdAmount: true,
-      participations: { where: { vendorOrganizationId: organizationId }, select: { status: true, eligibilityStatus: true, emdRecords: { select: { status: true } } } },
+      currency: true, emdRequired: true, emdAmount: true, vendorDocumentRequired: true,
+      participations: { where: { vendorOrganizationId: organizationId }, select: {
+        status: true, eligibilityStatus: true, emdRecords: { select: { status: true } },
+        verificationDocument: { select: { verifiedAt: true } },
+      } },
     },
   });
 }
@@ -115,7 +121,7 @@ export async function getVendorAuctionView(actor: AuthenticatedUser, auctionId: 
     select: {
       id: true, auctionNumber: true, title: true, description: true, type: true, visibility: true,
       scheduledStartAt: true, scheduledEndAt: true, timezone: true, currency: true, bidDirection: true, bidStepAmount: true,
-      participationType: true, emdRequired: true, emdAmount: true, emdCurrency: true,
+      participationType: true, emdRequired: true, emdAmount: true, emdCurrency: true, vendorDocumentRequired: true,
       items: {
         where: eligibility.participation?.status === "APPROVED" ? assignedLotFilter(vendorOrganizationId)
           : { status: "ACTIVE", auction: { visibility: "PUBLIC", participationType: "OPEN" } },

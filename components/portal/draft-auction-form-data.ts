@@ -61,6 +61,7 @@ export function toDraftFormData(
 
     emdRequired:
       auction.emdRequired,
+    gmbApprovalRequired: auction.gmbApprovalRequired,
 
     emdAmount:
       auction.emdAmount?.toString(),

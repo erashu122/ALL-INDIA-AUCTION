@@ -33,13 +33,12 @@ export async function submitAuctionAction(
   _formData: FormData,
 ): Promise<ReviewActionState> {
   void _state;
-  void _formData;
 
   let destination: string;
   try {
     const actor = await actorOrError();
 
-    await submitAuctionForReview(actor, auctionId);
+    await submitAuctionForReview(actor, auctionId, _formData.get("skipGmbApproval") === "true");
 
     destination = actor.role === "CLIENT"
       ? `/client/auctions/${auctionId}`

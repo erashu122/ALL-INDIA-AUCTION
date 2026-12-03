@@ -36,6 +36,9 @@ export default async function VendorAuctionsPage() {
             {assigned && auction.emdRequired && <Link className="inline-flex text-sm font-medium text-[var(--color-brand-text)] hover:underline" href={`/vendor/payments?auction=${auction.id}`}>
               {emdStatus === "PENDING" ? "Submit EMD deposit" : emdStatus === "REJECTED" ? "Review and resubmit EMD" : "View EMD status"}
             </Link>}
+            {assigned && auction.vendorDocumentRequired && <Link className="block text-sm font-medium text-[var(--color-brand-text)] hover:underline" href={`/vendor/auctions/${auction.id}#vendor-verification`}>
+              {participation.verificationDocument?.verifiedAt ? "Verified vendor document" : "Submit or track vendor verification"}
+            </Link>}
           </Card>
         );
       })}</div> : <EmptyState description="Published auctions appear here when your organization is assigned a lot or participation is open." title="No available auctions" />}

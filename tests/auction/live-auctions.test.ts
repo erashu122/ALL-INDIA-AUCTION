@@ -52,10 +52,17 @@ test("live auctions gate bids, serialize competing writes, and declare lot winne
       const participation = await prisma.vendorParticipation.create({
         data: { auctionId: auction.id, vendorOrganizationId, status: "APPROVED", eligibilityStatus: "ELIGIBLE" },
       });
-      await assert.rejects(placeLiveBid(vendor, auction.id, lot.id, "100"), LiveAuctionError);
-      await prisma.emdRecord.create({
-        data: { auctionId: auction.id, participationId: participation.id, vendorOrganizationId, required: true, status: "VERIFIED" },
-      });
+      if (type === "FORWARD") {
+        await assert.rejects(placeLiveBid(vendor, auction.id, lot.id, "100"), LiveAuctionError);
+        await prisma.emdRecord.create({
+          data: { auctionId: auction.id, participationId: participation.id, vendorOrganizationId, required: true, status: "VERIFIED" },
+        });
+      } else {
+        const event = await prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
+        assert.equal(event.emdRequired, false);
+        assert.equal(event.emdAmount, null);
+        assert.equal(await prisma.emdRecord.count({ where: { auctionId: auction.id } }), 0);
+      }
       await assert.rejects(placeLiveBid({ ...vendor, mustChangePassword: true }, auction.id, lot.id, "100"), LiveAuctionError);
       assert.ok((await listVendorLiveAuctions(vendor)).some(({ id }) => id === auction.id));
       assert.ok((await listAdminLiveAuctions(admin)).open.some(({ id }) => id === auction.id));

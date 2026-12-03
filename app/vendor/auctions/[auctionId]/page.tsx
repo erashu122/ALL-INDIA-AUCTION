@@ -3,18 +3,24 @@ import { formatAuctionTime } from "@/lib/auction-schedule";
 import { notFound } from "next/navigation";
 
 import { VendorParticipationAction } from "@/components/portal";
+import { SubmitVerificationDocument } from "@/components/portal/vendor-verification-forms";
 import { Badge, Card } from "@/components/ui";
 import { requirePortalAccess } from "@/lib/auth";
 import { getVendorAuctionView } from "@/services/vendor-participation";
+import { getVendorVerification } from "@/services/vendor-verification";
 
 export default async function VendorAuctionDetailsPage({ params }: { params: Promise<{ auctionId: string }> }) {
   const { auctionId } = await params;
-  const view = await getVendorAuctionView(await requirePortalAccess("vendor"), auctionId);
+  const actor = await requirePortalAccess("vendor");
+  const view = await getVendorAuctionView(actor, auctionId);
   if (!view) notFound();
   const { auction, eligibility } = view;
   const now = new Date();
   const canOpenBidRoom = eligibility.eligible && auction.type !== "RANK"
     && auction.scheduledStartAt <= now && auction.scheduledEndAt > now;
+  const verification = auction.vendorDocumentRequired && eligibility.participation?.status === "APPROVED"
+    ? await getVendorVerification(actor, auctionId) : null;
+  const document = verification?.verificationDocument;
   return (
     <section className="mx-auto max-w-5xl space-y-6">
       <Card>
@@ -26,6 +32,14 @@ export default async function VendorAuctionDetailsPage({ params }: { params: Pro
         <VendorParticipationAction allowed={eligibility.allowed} auctionId={auction.id} reason={eligibility.reason} />
         {canOpenBidRoom && <Link className="mt-4 inline-flex text-sm font-medium text-[var(--color-brand-text)] hover:underline" href={`/vendor/live/${auction.id}`}>Open bid room</Link>}
       </Card>
+      {verification && <Card id="vendor-verification">
+        <h2 className="text-lg font-semibold">Vendor document verification</h2>
+        <p className="mt-2 text-sm">{document?.verifiedAt ? "Approved" : document?.rejectionReason ? "Returned for correction" : document ? "Awaiting admin review" : "Submit your document before bidding."}</p>
+        {document && <a className="mt-2 block break-all text-sm text-[var(--color-brand-text)] hover:underline"
+          href={`/api/auctions/${auctionId}/verification/${verification.id}?revision=${encodeURIComponent(document.updatedAt.toISOString())}`}>{document.fileName}</a>}
+        {document?.rejectionReason && <p className="mt-2 text-sm">{document.rejectionReason}</p>}
+        {auction.scheduledEndAt > now && verification.auction.items.length > 0 && (!document || document.rejectionReason) && <SubmitVerificationDocument auctionId={auctionId} />}
+      </Card>}
       <Card>
         <h2 className="text-lg font-semibold">Participation</h2>
         <p className="mt-3 text-sm">{auction.emdRequired ? `EMD required: ${auction.emdAmount?.toFixed(2) ?? "Amount pending"} ${auction.emdCurrency ?? auction.currency}.` : "No EMD is required."}</p>
