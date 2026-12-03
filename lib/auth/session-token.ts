@@ -10,8 +10,9 @@ export async function createSessionToken(
   secret: Uint8Array,
   expiresAt: number,
   issuedAtMs = Date.now(),
+  sessionId?: string,
 ): Promise<string> {
-  return new SignJWT({ ...user, expiresAt, issuedAtMs })
+  return new SignJWT({ ...user, expiresAt, issuedAtMs, ...(sessionId ? { sessionId } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt(Math.floor(issuedAtMs / 1000))
     .setExpirationTime(expiresAt)

@@ -98,8 +98,8 @@ export function PortalShell({ children, portal, user }: PortalShellProps) {
                   Profile
                 </Link>
                 {portal === "admin" ? (
-                  <Link className="block rounded-[var(--radius-md)] px-3 py-2 text-sm hover:bg-[var(--color-surface-muted)]" href="/admin/settings">
-                    Settings
+                  <Link className="block rounded-[var(--radius-md)] px-3 py-2 text-sm hover:bg-[var(--color-surface-muted)]" href="/admin/security">
+                    Account security
                   </Link>
                 ) : null}
                 <form action={signOutAction}>

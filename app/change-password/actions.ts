@@ -2,19 +2,21 @@
 
 import { redirect } from "next/navigation";
 
-import { getAuthenticatedUser } from "@/lib/auth/access";
+import { getAuthenticatedUser, getPortalHome } from "@/lib/auth/access";
 import { createSession, destroySession } from "@/lib/auth/session";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/prisma";
 
 export type ChangePasswordState = {
   success: boolean;
   message: string;
+  destination?: string;
 };
 
 function isStrongPassword(value: string) {
   return (
     value.length >= 8 &&
+    Buffer.byteLength(value, "utf8") <= 72 &&
     /[A-Z]/.test(value) &&
     /[a-z]/.test(value) &&
     /\d/.test(value) &&
@@ -58,11 +60,20 @@ export async function changePasswordAction(
   }
 
   try {
+    const credentials = await prisma.user.findUnique({
+      where: { id: user.id }, select: { passwordHash: true, mustChangePassword: true },
+    });
+    const currentPassword = String(formData.get("currentPassword") ?? "");
+    if (!credentials || (!credentials.mustChangePassword &&
+      (!credentials.passwordHash || !currentPassword || !await verifyPassword(currentPassword, credentials.passwordHash)))) {
+      return { success: false, message: "Enter your correct current password." };
+    }
     const passwordHash = await hashPassword(password);
 
-    await prisma.user.update({
+    const updated = await prisma.user.updateMany({
       where: {
         id: user.id,
+        passwordHash: credentials.passwordHash,
       },
       data: {
         passwordHash,
@@ -70,6 +81,7 @@ export async function changePasswordAction(
         mustChangePassword: false,
       },
     });
+    if (updated.count !== 1) return { success: false, message: "The password changed in another session. Sign in again." };
 
     /*
      * passwordChangedAt invalidates the existing session.
@@ -91,6 +103,7 @@ export async function changePasswordAction(
     return {
       success: true,
       message: "Your password has been changed successfully.",
+      destination: user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "/admin/security" : getPortalHome(user.role),
     };
   } catch (error) {
     console.error("Change password failed:", error);

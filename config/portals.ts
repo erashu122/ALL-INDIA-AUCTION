@@ -68,6 +68,7 @@ export const portalDefinitions = {
       { href: "/admin/notifications", label: "Notifications", permission: "NOTIFICATIONS:VIEW" },
       { href: "/admin/reports", label: "Reports", permission: "REPORTS:VIEW" },
       { href: "/admin/settings", label: "Settings", permission: "SETTINGS:VIEW" },
+      { href: "/admin/security", label: "Account Security", permission: "SETTINGS:VIEW" },
     ],
   },
   support: {

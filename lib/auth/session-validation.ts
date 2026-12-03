@@ -14,6 +14,7 @@ export function toSessionPayload(value: unknown): SessionPayload | null {
     expiresAt?: unknown;
     iat?: unknown;
     issuedAtMs?: unknown;
+    sessionId?: unknown;
   };
 
   if (
@@ -25,6 +26,7 @@ export function toSessionPayload(value: unknown): SessionPayload | null {
       typeof payload.organizationName !== "string") ||
     typeof payload.expiresAt !== "number" ||
     typeof payload.iat !== "number" ||
+    (payload.sessionId !== undefined && (typeof payload.sessionId !== "string" || !payload.sessionId)) ||
     (payload.issuedAtMs !== undefined &&
       (typeof payload.issuedAtMs !== "number" || !Number.isSafeInteger(payload.issuedAtMs)
         || Math.floor(payload.issuedAtMs / 1000) !== payload.iat))
@@ -43,5 +45,6 @@ export function toSessionPayload(value: unknown): SessionPayload | null {
     expiresAt: payload.expiresAt,
     issuedAt: payload.iat,
     ...(payload.issuedAtMs === undefined ? {} : { issuedAtMs: payload.issuedAtMs }),
+    ...(payload.sessionId === undefined ? {} : { sessionId: payload.sessionId }),
   };
 }

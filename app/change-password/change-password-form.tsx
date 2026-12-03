@@ -13,7 +13,7 @@ const initialState: ChangePasswordState = {
   message: "",
 };
 
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ temporary }: { temporary: boolean }) {
   const router = useRouter();
 
   const [state, formAction, isPending] = useActionState(
@@ -30,11 +30,11 @@ export function ChangePasswordForm() {
     }
 
     const timer = window.setTimeout(() => {
-      router.push("/vendor");
+      router.replace(state.destination ?? "/");
     }, 1200);
 
     return () => window.clearTimeout(timer);
-  }, [router, state.success]);
+  }, [router, state.success, state.destination]);
 
   return (
     <main className="min-h-screen bg-[var(--color-surface-muted)] px-4 py-10">
@@ -50,8 +50,7 @@ export function ChangePasswordForm() {
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-[var(--color-muted-foreground)]">
-              You are using a temporary password. Please create a new password
-              before continuing to your vendor dashboard.
+              {temporary ? "Replace your temporary password before continuing." : "Updating your password signs out other sessions."}
             </p>
           </div>
 
@@ -66,6 +65,12 @@ export function ChangePasswordForm() {
           ) : null}
 
           <form action={formAction} className="space-y-5">
+            {!temporary && (
+              <label className="block space-y-2 text-sm font-medium">
+                <span>Current password</span>
+                <Input name="currentPassword" type="password" autoComplete="current-password" required disabled={isPending || state.success} />
+              </label>
+            )}
             <div>
               <label
                 htmlFor="password"

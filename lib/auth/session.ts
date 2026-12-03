@@ -1,8 +1,10 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 import type { AuthenticatedUser, SessionPayload } from "@/types/auth";
 import { getClearedSessionCookieOptions, getSessionCookieOptions } from "./session-cookie";
 import { createSessionToken, verifySessionToken } from "./session-token";
+import { isAdminRole, recordAdminSession } from "./admin-sessions";
+import { prisma } from "@/lib/prisma";
 
 export const SESSION_COOKIE_NAME = "eauction_session";
 
@@ -30,7 +32,10 @@ export async function createSession(user: AuthenticatedUser, remember: boolean, 
     ? REMEMBERED_SESSION_DURATION_SECONDS
     : SESSION_DURATION_SECONDS;
   const expiresAt = Math.floor(Date.now() / 1000) + duration;
-  const token = await createSessionToken(user, secret, expiresAt, issuedAtMs);
+  const sessionId = isAdminRole(user.role)
+    ? await recordAdminSession(user.id, (await headers()).get("user-agent") ?? "", issuedAtMs, expiresAt)
+    : undefined;
+  const token = await createSessionToken(user, secret, expiresAt, issuedAtMs, sessionId);
 
   const cookieStore = await cookies();
   cookieStore.set(
@@ -57,6 +62,10 @@ export async function getSession(): Promise<SessionPayload | null> {
 }
 
 export async function destroySession() {
+  const session = await getSession();
+  if (session?.sessionId) {
+    await prisma.adminSession.updateMany({ where: { id: session.sessionId, userId: session.id, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
   const cookieStore = await cookies();
   cookieStore.set(
     SESSION_COOKIE_NAME,

@@ -16,14 +16,15 @@ export async function signInAction(
   _previousState: SignInFormState,
   formData: FormData,
 ): Promise<SignInFormState> {
-  const email = getText(formData, "email").trim().toLowerCase();
+  const identifier = getText(formData, "email").trim().toLowerCase();
+  const emailLogin = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
   const password = getText(formData, "password");
   const remember = formData.get("remember") === "on";
 
   const fieldErrors: SignInFormState["fieldErrors"] = {};
 
-  if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
-    fieldErrors.email = "Enter a valid work email address.";
+  if (!emailLogin && !/^[a-z][a-z\d._-]{2,47}$/.test(identifier)) {
+    fieldErrors.email = "Enter a work email address or Admin login ID.";
   }
 
   if (!password) {
@@ -38,8 +39,12 @@ export async function signInAction(
 
   try {
     const credentialCheckStartedAt = Date.now();
+    const username = emailLogin ? null : await prisma.adminIdentity.findUnique({
+      where: { username: identifier }, select: { userId: true },
+    });
+    if (!emailLogin && !username) return { error: "Invalid login ID or password." };
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: username ? { id: username.userId } : { email: identifier },
       select: {
         id: true,
         name: true,
@@ -64,8 +69,9 @@ export async function signInAction(
       ? await verifyPassword(password, user.passwordHash)
       : false;
 
-    if (!user || user.status !== "ACTIVE" || !passwordMatches) {
-      return { error: "Invalid email or password." };
+    if (!user || user.status !== "ACTIVE" || !passwordMatches ||
+      (!emailLogin && user.role !== "ADMIN" && user.role !== "SUPER_ADMIN")) {
+      return { error: "Invalid login ID or password." };
     }
 
     const organization = user.organizations[0]?.organization;

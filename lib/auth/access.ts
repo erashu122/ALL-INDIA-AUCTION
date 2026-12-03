@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth/session";
+import { checkAdminSession } from "@/lib/auth/admin-sessions";
 import type { AuthenticatedUser } from "@/types/auth";
 import {
   canAccessPortal,
@@ -54,6 +55,9 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
     (user.passwordChangedAt !== null &&
       (session.issuedAtMs ?? session.issuedAt * 1000) < user.passwordChangedAt.getTime())
   ) {
+    return null;
+  }
+  if (session.sessionId && !await checkAdminSession(session.sessionId, user.id)) {
     return null;
   }
 

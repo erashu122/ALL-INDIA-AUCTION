@@ -215,9 +215,32 @@ model User {
   notifications    Notification[]
   auditLogs        AuditLog[]         @relation("AuditActor")
   proxyBidLimits   ProxyBidLimit[]
+  adminIdentity    AdminIdentity?
+  adminSessions    AdminSession[]
 
   @@index([role])
   @@index([status])
+}
+
+model AdminIdentity {
+  username String @id
+  userId   String @unique
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AdminSession {
+  id          String   @id @default(cuid())
+  userId      String
+  browser     String
+  platform    String
+  device      String
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
 
 model Organization {

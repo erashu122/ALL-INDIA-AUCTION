@@ -22,7 +22,7 @@ export function LoginForm() {
           className="mb-2 block text-sm font-medium text-[var(--color-text)]"
           htmlFor="email"
         >
-          Work email
+          Work email or Admin login ID
         </label>
 
         <Input
@@ -31,8 +31,8 @@ export function LoginForm() {
           autoComplete="email"
           id="email"
           name="email"
-          placeholder="name@company.com"
-          type="email"
+          placeholder="name@company.com or Admin"
+          type="text"
         />
 
         {state.fieldErrors?.email ? (

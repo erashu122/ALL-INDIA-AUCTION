@@ -13,6 +13,7 @@ export type SessionPayload = AuthenticatedUser & {
   expiresAt: number;
   issuedAt: number;
   issuedAtMs?: number;
+  sessionId?: string;
 };
 
 export type SignInFormState = {
