@@ -414,6 +414,7 @@ model AuctionItem {
   media          AuctionMedia[]
   bids           Bid[]
   proxyBidLimits ProxyBidLimit[]
+  bidPermissions LotBidPermission[]
   results        AuctionResult[]
 
   @@unique([auctionId, lotNumber])
@@ -482,6 +483,7 @@ model VendorParticipation {
   vendorOrganizationId String
   status               ParticipationStatus @default(DRAFT)
   eligibilityStatus    EligibilityStatus   @default(PENDING)
+  allLotsAllowed       Boolean             @default(true)
   appliedAt            DateTime?
   submittedAt          DateTime?
   approvedAt           DateTime?
@@ -495,12 +497,25 @@ model VendorParticipation {
   vendorOrganization   Organization        @relation("VendorOrganizationParticipations", fields: [vendorOrganizationId], references: [id], onDelete: Restrict)
   reviewedBy           User?               @relation("ParticipationReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   emdRecords           EmdRecord[]
+  lotBidPermissions    LotBidPermission[]
 
   @@unique([auctionId, vendorOrganizationId])
   @@index([auctionId])
   @@index([vendorOrganizationId])
   @@index([status])
   @@index([eligibilityStatus])
+}
+
+model LotBidPermission {
+  participationId String
+  auctionItemId   String
+  allowed         Boolean
+
+  participation VendorParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  auctionItem   AuctionItem         @relation(fields: [auctionItemId], references: [id], onDelete: Cascade)
+
+  @@id([participationId, auctionItemId])
+  @@index([auctionItemId])
 }
 
 model EmdRecord {

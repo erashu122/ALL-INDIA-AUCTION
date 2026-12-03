@@ -5,6 +5,7 @@ import { roleHasPermission } from "../lib/permissions.ts";
 import { prisma } from "../lib/prisma.ts";
 import type { AuthenticatedUser } from "../types/auth.ts";
 import { effectiveLotDeadline, extendLotDeadlines, liveAuctionStatuses, liveNotice, lockAuction, noticeActions } from "./auction-live-state.ts";
+import { acceptedBidStatuses } from "./event-bid-permissions.ts";
 import { chooseProxyBid } from "./proxy-bid-pricing.ts";
 
 export class LiveAuctionError extends Error {}
@@ -12,7 +13,7 @@ export class LiveAuctionError extends Error {}
 const liveStatuses = liveAuctionStatuses;
 const roomStatuses = [...liveStatuses, "CLOSED", "RESULT_DECLARED", "COMPLETED"] as const;
 const priceTypes = ["FORWARD", "REVERSE"] as const;
-const validBids: Prisma.BidWhereInput = { status: { in: ["SUBMITTED", "ACCEPTED"] }, amount: { not: null } };
+const validBids: Prisma.BidWhereInput = { status: { in: [...acceptedBidStatuses] }, amount: { not: null } };
 const approvedParticipation = { status: "APPROVED", eligibilityStatus: "ELIGIBLE" } as const;
 
 async function vendorId(actor: AuthenticatedUser) {
@@ -34,6 +35,29 @@ function eligibleForAuction(vendorOrganizationId: string): Prisma.AuctionWhereIn
   };
 }
 
+function lotAccess(vendorOrganizationId: string): Prisma.AuctionItemWhereInput {
+  return {
+    status: "ACTIVE",
+    OR: [
+      { bidPermissions: { some: { allowed: true, participation: { vendorOrganizationId, ...approvedParticipation } } } },
+      {
+        auction: { participations: { some: { vendorOrganizationId, ...approvedParticipation, allLotsAllowed: true } } },
+        bidPermissions: { none: { allowed: false, participation: { vendorOrganizationId } } },
+      },
+    ],
+  };
+}
+
+function participationWithLotAccess(lotId: string): Prisma.VendorParticipationWhereInput {
+  return {
+    ...approvedParticipation,
+    OR: [
+      { lotBidPermissions: { some: { auctionItemId: lotId, allowed: true } } },
+      { allLotsAllowed: true, lotBidPermissions: { none: { auctionItemId: lotId, allowed: false } } },
+    ],
+  };
+}
+
 function bidOrder(type: "FORWARD" | "REVERSE"): Prisma.BidOrderByWithRelationInput[] {
   return [{ amount: type === "FORWARD" ? "desc" : "asc" }, { sequenceNumber: "asc" }];
 }
@@ -44,6 +68,7 @@ export async function listVendorLiveAuctions(actor: AuthenticatedUser) {
   return prisma.auction.findMany({
     where: {
       ...eligibleForAuction(organizationId),
+      items: { some: lotAccess(organizationId) },
       status: { in: [...liveStatuses] },
       type: { in: [...priceTypes] },
       scheduledStartAt: { lte: now },
@@ -57,8 +82,9 @@ export async function listVendorLiveAuctions(actor: AuthenticatedUser) {
 
 export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: string) {
   const organizationId = await vendorId(actor);
+  const accessibleLots = lotAccess(organizationId);
   const header = await prisma.auction.findFirst({
-    where: { id: auctionId, ...eligibleForAuction(organizationId), status: { in: [...roomStatuses] } },
+    where: { id: auctionId, ...eligibleForAuction(organizationId), status: { in: [...roomStatuses] }, items: { some: accessibleLots } },
     select: { type: true },
   });
   if (!header || header.type === "RANK") return null;
@@ -70,7 +96,7 @@ export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: stri
       id: true, auctionNumber: true, title: true, type: true, status: true, currency: true, timezone: true,
       scheduledStartAt: true, scheduledEndAt: true, bidStepAmount: true, startingPrice: true, minimumBidValue: true, maximumBidValue: true,
       items: {
-        where: { status: "ACTIVE" },
+        where: accessibleLots,
         orderBy: { lotNumber: "asc" },
         select: {
           id: true, lotNumber: true, name: true, startingPrice: true, bidStepAmount: true, biddingEndsAt: true,
@@ -86,7 +112,7 @@ export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: stri
       },
     },
   });
-  if (!auction) return null;
+  if (!auction || !auction.items.length) return null;
 
   const notice = await prisma.auditLog.findFirst({
     where: { entityId: auctionId, entityType: "AUCTION", action: { in: [...noticeActions] } },
@@ -150,7 +176,7 @@ async function openBidContext(tx: Prisma.TransactionClient, organizationId: stri
   await lockAuction(tx, auctionId);
   const auction = await tx.auction.findFirst({
     where: { id: auctionId, ...eligibleForAuction(organizationId), status: { in: [...liveStatuses] } },
-    include: { items: { where: { id: lotId, status: "ACTIVE" } } },
+    include: { items: { where: { id: lotId, ...lotAccess(organizationId) } } },
   });
   const now = new Date();
   if (!auction || now < auction.scheduledStartAt || now >= auction.scheduledEndAt) {
@@ -158,7 +184,7 @@ async function openBidContext(tx: Prisma.TransactionClient, organizationId: stri
   }
   if (auction.type === "RANK") throw new LiveAuctionError("This bid room supports forward and reverse auctions.");
   const lot = auction.items[0];
-  if (!lot) throw new LiveAuctionError("This lot is unavailable.");
+  if (!lot) throw new LiveAuctionError("This lot is unavailable or you do not have permission to bid on it.");
   const lotDeadline = effectiveLotDeadline(lot.biddingEndsAt, auction.scheduledEndAt);
   if (now >= lotDeadline) throw new LiveAuctionError("Bidding for this lot has closed.");
 
@@ -213,7 +239,7 @@ async function respondWithProxy(tx: Prisma.TransactionClient, context: BidContex
       auctionItemId: lot.id,
       vendorOrganization: {
         isActive: true,
-        vendorParticipations: { some: { auctionId: auction.id, ...approvedParticipation } },
+        vendorParticipations: { some: { auctionId: auction.id, ...participationWithLotAccess(lot.id) } },
         emdRecords: auction.emdRequired ? { some: { auctionId: auction.id, status: "VERIFIED" } } : undefined,
       },
     },

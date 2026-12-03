@@ -27,6 +27,7 @@ export default async function AdminLiveAuctionPage({ params }: { params: Promise
       <nav className="flex flex-wrap gap-4 text-sm font-medium text-teal-800" aria-label="Auction operations">
         <Link className="hover:underline" href="/admin/live">Live control</Link>
         <Link className="hover:underline" href={`/admin/auctions/${auctionId}`}>Auction details and results</Link>
+        <Link className="hover:underline" href={`/admin/auctions/${auctionId}/bid-permissions`}>Bid permissions</Link>
         <Link className="hover:underline" href={`/admin/bids?auction=${auctionId}`}>Bid history</Link>
         <Link className="hover:underline" href={`/admin/reports?view=standings&auction=${auctionId}`}>Lot standings</Link>
       </nav>

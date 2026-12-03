@@ -28,6 +28,8 @@ export async function getVendorAuctionEligibility(actor: AuthenticatedUser, auct
     let reason = "Participation is awaiting approval.";
     if (participation.status === "REJECTED") {
       reason = "Participation was rejected.";
+    } else if (participation.status === "WITHDRAWN") {
+      reason = "Your bidding access for this event was withdrawn.";
     } else if (eligible) {
       reason = "You are eligible to bid when the auction opens.";
     } else if (participation.status === "APPROVED" && auction.emdRequired) {

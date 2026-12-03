@@ -42,6 +42,7 @@ export default async function AdminAuctionDetailsPage({
           <Link className="hover:underline" href={`/admin/live/${auctionId}`}>Live control room</Link>
         )}
         <Link className="hover:underline" href={`/admin/bids?auction=${auctionId}`}>Bid history</Link>
+        <Link className="hover:underline" href={`/admin/auctions/${auctionId}/bid-permissions`}>Bid permissions</Link>
         <Link className="hover:underline" href={`/admin/reports?auction=${auctionId}`}>Auction reports</Link>
         <Link className="hover:underline" href={`/admin/payments?auction=${auctionId}`}>EMD records</Link>
       </nav>
