@@ -9,10 +9,11 @@ export async function createSessionToken(
   user: AuthenticatedUser,
   secret: Uint8Array,
   expiresAt: number,
+  issuedAtMs = Date.now(),
 ): Promise<string> {
-  return new SignJWT({ ...user, expiresAt })
+  return new SignJWT({ ...user, expiresAt, issuedAtMs })
     .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
+    .setIssuedAt(Math.floor(issuedAtMs / 1000))
     .setExpirationTime(expiresAt)
     .sign(secret);
 }

@@ -57,9 +57,15 @@ async function transition(auctionId: string, from: "DRAFT" | "SUBMITTED" | "UNDE
 }
 
 export async function submitAuctionForReview(actor: AuthenticatedUser, auctionId: string) {
-  const organizationId = await clientOrganizationId(actor);
+  const isAdmin = actor.role === "ADMIN" || actor.role === "SUPER_ADMIN";
+  if (isAdmin && !roleHasPermission(actor.role, "AUCTIONS:CREATE")) {
+    throw new AuctionReviewError("You are not allowed to submit auctions for review.");
+  }
+  const organizationId = isAdmin ? undefined : await clientOrganizationId(actor);
   const auction = await validateAuctionCompleteness(auctionId);
-  if (auction.clientOrganizationId !== organizationId) throw new AuctionReviewError("You cannot submit another organization’s auction.");
+  if (organizationId !== undefined && auction.clientOrganizationId !== organizationId) {
+    throw new AuctionReviewError("You cannot submit another organization’s auction.");
+  }
   await transition(auctionId, "DRAFT", "SUBMITTED", actor, "AUCTION_SUBMITTED_FOR_REVIEW", { auctionNumber: auction.auctionNumber });
 }
 

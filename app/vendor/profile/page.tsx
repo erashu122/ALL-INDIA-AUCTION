@@ -1,7 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { WorkspaceProfile } from "@/components/portal/workspace-records";
 
 export default function VendorProfilePage() {
-  return (
-    <RoutePlaceholder pageName="Vendor Profile" route="/vendor/profile" role="Vendor" />
-  );
+  return <WorkspaceProfile portal="vendor" />;
 }

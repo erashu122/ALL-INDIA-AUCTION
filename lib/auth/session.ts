@@ -19,7 +19,7 @@ function getSessionSecret(): Uint8Array | null {
   return new TextEncoder().encode(secret);
 }
 
-export async function createSession(user: AuthenticatedUser, remember: boolean) {
+export async function createSession(user: AuthenticatedUser, remember: boolean, issuedAtMs = Date.now()) {
   const secret = getSessionSecret();
 
   if (!secret) {
@@ -30,7 +30,7 @@ export async function createSession(user: AuthenticatedUser, remember: boolean) 
     ? REMEMBERED_SESSION_DURATION_SECONDS
     : SESSION_DURATION_SECONDS;
   const expiresAt = Math.floor(Date.now() / 1000) + duration;
-  const token = await createSessionToken(user, secret, expiresAt);
+  const token = await createSessionToken(user, secret, expiresAt, issuedAtMs);
 
   const cookieStore = await cookies();
   cookieStore.set(

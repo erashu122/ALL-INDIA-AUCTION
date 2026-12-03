@@ -1,7 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { WorkspaceProfile } from "@/components/portal/workspace-records";
 
 export default function ClientProfilePage() {
-  return (
-    <RoutePlaceholder pageName="Client Profile" route="/client/profile" role="Client" />
-  );
+  return <WorkspaceProfile portal="client" />;
 }

@@ -1,5 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { AdminReportWorkspace, type AdminReportParams } from "@/components/portal/admin-report-workspace";
 
-export default function AdminReportsPage() {
-  return <RoutePlaceholder pageName="Admin Reports" route="/admin/reports" role="Admin" />;
+export default async function AdminReportsPage({ searchParams }: { searchParams: Promise<AdminReportParams> }) {
+  return <AdminReportWorkspace params={await searchParams} />;
 }

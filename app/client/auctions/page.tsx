@@ -1,11 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { ClientAuctionRecords } from "@/components/portal/workspace-records";
 
 export default function ClientAuctionsPage() {
-  return (
-    <RoutePlaceholder
-      pageName="Client Auctions"
-      route="/client/auctions"
-      role="Client"
-    />
-  );
+  return <ClientAuctionRecords />;
 }

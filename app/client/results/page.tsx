@@ -1,7 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { ClientAwardRecords } from "@/components/portal/workspace-records";
 
 export default function ClientResultsPage() {
-  return (
-    <RoutePlaceholder pageName="Client Results" route="/client/results" role="Client" />
-  );
+  return <ClientAwardRecords />;
 }

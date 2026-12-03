@@ -37,6 +37,7 @@ export async function signInAction(
   let redirectPath: string;
 
   try {
+    const credentialCheckStartedAt = Date.now();
     const user = await prisma.user.findUnique({
       where: { email },
       select: {
@@ -80,6 +81,7 @@ export async function signInAction(
             organization?.displayName ?? organization?.legalName,
         },
         remember,
+        credentialCheckStartedAt,
       ),
       prisma.user.update({
         where: { id: user.id },

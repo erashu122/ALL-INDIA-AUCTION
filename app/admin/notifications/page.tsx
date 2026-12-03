@@ -1,11 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { AdminAuctionActivity } from "@/components/portal/workspace-records";
 
 export default function AdminNotificationsPage() {
-  return (
-    <RoutePlaceholder
-      pageName="Admin Notifications"
-      route="/admin/notifications"
-      role="Admin"
-    />
-  );
+  return <AdminAuctionActivity />;
 }

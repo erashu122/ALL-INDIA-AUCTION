@@ -214,6 +214,7 @@ model User {
   declaredResults  AuctionResult[]    @relation("ResultDeclaredBy")
   notifications    Notification[]
   auditLogs        AuditLog[]         @relation("AuditActor")
+  proxyBidLimits   ProxyBidLimit[]
 
   @@index([role])
   @@index([status])
@@ -252,6 +253,7 @@ model Organization {
   vendorParticipations   VendorParticipation[]  @relation("VendorOrganizationParticipations")
   emdRecords             EmdRecord[]
   bids                   Bid[]
+  proxyBidLimits         ProxyBidLimit[]
   winningResults         AuctionResult[]        @relation("WinningVendorResults")
   paymentRecords         PaymentRecord[]
 
@@ -374,7 +376,13 @@ model AuctionItem {
   specifications Json?
   startingPrice  Decimal?          @db.Decimal(18, 2)
   currency       String?
+
+  bidStepAmount  Decimal?          @db.Decimal(18, 2)
+  gstApplicable  Boolean           @default(false)
+  gstRate        Decimal?          @db.Decimal(5, 2)
+
   status         ItemStatus        @default(ACTIVE)
+  biddingEndsAt  DateTime?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -382,6 +390,7 @@ model AuctionItem {
   documents      AuctionDocument[]
   media          AuctionMedia[]
   bids           Bid[]
+  proxyBidLimits ProxyBidLimit[]
   results        AuctionResult[]
 
   @@unique([auctionId, lotNumber])
@@ -511,6 +520,7 @@ model Bid {
   bidValue              String?
   sequenceNumber        Int
   bidReference          String        @unique
+  isProxy               Boolean       @default(false)
   status                BidStatus     @default(SUBMITTED)
   submittedAt           DateTime      @default(now())
   createdAt             DateTime      @default(now())
@@ -527,6 +537,21 @@ model Bid {
   @@index([auctionId, vendorOrganizationId])
   @@index([auctionId, auctionItemId, submittedAt])
   @@index([status])
+}
+
+model ProxyBidLimit {
+  auctionItemId         String
+  vendorOrganizationId  String
+  configuredById        String?
+  amount                Decimal      @db.Decimal(18, 2)
+  createdAt             DateTime     @default(now())
+
+  auctionItem           AuctionItem  @relation(fields: [auctionItemId], references: [id], onDelete: Cascade)
+  vendorOrganization    Organization @relation(fields: [vendorOrganizationId], references: [id], onDelete: Restrict)
+  configuredBy          User?        @relation(fields: [configuredById], references: [id], onDelete: SetNull)
+
+  @@id([auctionItemId, vendorOrganizationId])
+  @@index([vendorOrganizationId])
 }
 
 model AuctionResult {

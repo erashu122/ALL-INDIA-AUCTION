@@ -58,6 +58,7 @@ export const portalDefinitions = {
       { href: "/admin/clients", label: "Clients", permission: "CLIENTS:VIEW" },
       { href: "/admin/vendors", label: "Vendors", permission: "VENDORS:VIEW" },
       { href: "/admin/auctions", label: "Auctions", permission: "AUCTIONS:VIEW" },
+      { href: "/admin/live", label: "Live Control", permission: "AUCTIONS:MANAGE" },
       { href: "/admin/auctions/create", label: "Create Auction", permission: "AUCTIONS:CREATE" },
       { href: "/admin/approvals", label: "Approvals", permission: "AUCTIONS:APPROVE" },
       { href: "/admin/participations", label: "Participations", permission: "VENDORS:APPROVE" },

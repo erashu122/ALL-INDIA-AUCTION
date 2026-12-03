@@ -36,6 +36,12 @@ test("submission and review transitions are authorized, atomic, and audited", as
     await assert.rejects(() => rejectAuction(toActor(admin), rejected.id, ""), AuctionReviewError);
     await rejectAuction(toActor(admin), rejected.id, "Missing required clarification.");
     assert.equal((await prisma.auction.findUniqueOrThrow({ where: { id: rejected.id } })).status, "REJECTED");
+
+    const adminDraft = await createDraftAuction(toActor(admin), { ...input(), clientOrganizationId: approvedRecord.clientOrganizationId });
+    ids.push(adminDraft.id);
+    await submitAuctionForReview(toActor(admin), adminDraft.id);
+    assert.equal((await prisma.auction.findUniqueOrThrow({ where: { id: adminDraft.id } })).status, "SUBMITTED");
+
     for (const action of ["AUCTION_SUBMITTED_FOR_REVIEW", "AUCTION_REVIEW_STARTED", "AUCTION_APPROVED", "AUCTION_REJECTED"]) assert.ok(await prisma.auditLog.count({ where: { entityId: { in: ids }, action } }));
   } finally {
     if (ids.length) { await prisma.auditLog.deleteMany({ where: { entityId: { in: ids } } }); await prisma.auction.deleteMany({ where: { id: { in: ids } } }); }

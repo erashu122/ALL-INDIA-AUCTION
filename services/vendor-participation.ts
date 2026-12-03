@@ -21,7 +21,26 @@ export async function getVendorAuctionEligibility(actor: AuthenticatedUser, auct
   const auction = await prisma.auction.findFirst({ where: { id: auctionId, status: "PUBLISHED", visibility: "PUBLIC" }, select: { participationType: true, participationDeadlineAt: true, scheduledStartAt: true, emdRequired: true, participations: { where: { vendorOrganizationId }, select: { id: true, status: true, eligibilityStatus: true, emdRecords: { select: { status: true } } } } } });
   if (!auction) return { allowed: false, canRequestParticipation: false, eligible: false, reason: "This auction is not available for participation.", vendorOrganizationId };
   const participation = auction.participations[0];
-  if (participation) { const emdStatus = participation.emdRecords[0]?.status ?? (auction.emdRequired ? "PENDING" : "NOT_REQUIRED"); const eligible = participation.status === "APPROVED" && participation.eligibilityStatus === "ELIGIBLE" && (!auction.emdRequired || emdStatus === "VERIFIED"); return { allowed: false, canRequestParticipation: false, eligible, reason: eligible ? "Eligible for future bidding." : participation.status === "REJECTED" ? "Participation was rejected." : auction.emdRequired && emdStatus !== "VERIFIED" ? "Participation approved; EMD verification is pending." : "Participation is awaiting approval.", vendorOrganizationId, participation, emdStatus }; }
+  if (participation) {
+    const emdStatus = participation.emdRecords[0]?.status ?? (auction.emdRequired ? "PENDING" : "NOT_REQUIRED");
+    const eligible = participation.status === "APPROVED" && participation.eligibilityStatus === "ELIGIBLE"
+      && (!auction.emdRequired || emdStatus === "VERIFIED");
+    let reason = "Participation is awaiting approval.";
+    if (participation.status === "REJECTED") {
+      reason = "Participation was rejected.";
+    } else if (eligible) {
+      reason = "You are eligible to bid when the auction opens.";
+    } else if (participation.status === "APPROVED" && auction.emdRequired) {
+      const depositMessages: Record<string, string> = {
+        PENDING: "Participation approved. Submit your deposit reference under Payments.",
+        SUBMITTED: "Your deposit is awaiting verification.",
+        REJECTED: "Your deposit was rejected. Check Payments for the reason and submit a corrected reference.",
+        REFUNDED: "Your deposit was refunded.",
+      };
+      reason = depositMessages[emdStatus] ?? "Deposit verification is required to bid.";
+    }
+    return { allowed: false, canRequestParticipation: false, eligible, reason, vendorOrganizationId, participation, emdStatus };
+  }
   if (auction.participationType !== "OPEN") return { allowed: false, canRequestParticipation: false, eligible: false, reason: "This restricted auction has no vendor eligibility assignment yet.", vendorOrganizationId };
   if (auction.participationDeadlineAt && auction.participationDeadlineAt <= now) return { allowed: false, canRequestParticipation: false, eligible: false, reason: "The participation deadline has passed.", vendorOrganizationId };
   if (auction.scheduledStartAt <= now) return { allowed: false, canRequestParticipation: false, eligible: false, reason: "The participation window is closed.", vendorOrganizationId };
@@ -43,12 +62,12 @@ export async function createVendorParticipation(actor: AuthenticatedUser, auctio
 export async function getVendorDiscoverableAuctions(actor: AuthenticatedUser) {
   const organizationId = await vendorOrganization(actor);
   const now = new Date();
-  return prisma.auction.findMany({ where: { status: "PUBLISHED", visibility: "PUBLIC", participationType: "OPEN", scheduledStartAt: { gt: now }, OR: [{ participationDeadlineAt: null }, { participationDeadlineAt: { gt: now } }] }, orderBy: { scheduledStartAt: "asc" }, take: 50, select: { id: true, auctionNumber: true, title: true, type: true, scheduledStartAt: true, scheduledEndAt: true, currency: true, emdRequired: true, emdAmount: true, participations: { where: { vendorOrganizationId: organizationId }, select: { status: true, eligibilityStatus: true } } } });
+  return prisma.auction.findMany({ where: { status: "PUBLISHED", visibility: "PUBLIC", participationType: "OPEN", scheduledStartAt: { gt: now }, OR: [{ participationDeadlineAt: null }, { participationDeadlineAt: { gt: now } }] }, orderBy: { scheduledStartAt: "asc" }, take: 50, select: { id: true, auctionNumber: true, title: true, type: true, scheduledStartAt: true, scheduledEndAt: true, timezone: true, currency: true, emdRequired: true, emdAmount: true, participations: { where: { vendorOrganizationId: organizationId }, select: { status: true, eligibilityStatus: true } } } });
 }
 
 export async function getVendorAuctionView(actor: AuthenticatedUser, auctionId: string) {
   const eligibility = await getVendorAuctionEligibility(actor, auctionId);
-  const auction = await prisma.auction.findFirst({ where: { id: auctionId, status: "PUBLISHED", visibility: "PUBLIC" }, select: { id: true, auctionNumber: true, title: true, description: true, type: true, scheduledStartAt: true, scheduledEndAt: true, currency: true, bidDirection: true, bidStepAmount: true, participationType: true, emdRequired: true, emdAmount: true, emdCurrency: true, items: { where: { status: "ACTIVE" }, orderBy: { lotNumber: "asc" }, select: { id: true, lotNumber: true, name: true, description: true, quantity: true, unit: true, startingPrice: true } }, documents: { where: { access: "PUBLIC" }, select: { id: true, name: true, fileName: true } }, media: { where: { access: "PUBLIC" }, select: { id: true, fileName: true, type: true } } } });
+  const auction = await prisma.auction.findFirst({ where: { id: auctionId, status: "PUBLISHED", visibility: "PUBLIC" }, select: { id: true, auctionNumber: true, title: true, description: true, type: true, scheduledStartAt: true, scheduledEndAt: true, timezone: true, currency: true, bidDirection: true, bidStepAmount: true, participationType: true, emdRequired: true, emdAmount: true, emdCurrency: true, items: { where: { status: "ACTIVE" }, orderBy: { lotNumber: "asc" }, select: { id: true, lotNumber: true, name: true, description: true, quantity: true, unit: true, startingPrice: true } }, documents: { where: { access: "PUBLIC" }, select: { id: true, name: true, fileName: true } }, media: { where: { access: "PUBLIC" }, select: { id: true, fileName: true, type: true } } } });
   if (!auction) return null;
   return { auction, eligibility };
 }

@@ -20,7 +20,7 @@ export async function getPublicAuctions({ query, type }: PublicQuery = {}) {
   return prisma.auction.findMany({
     where: { status: "PUBLISHED", visibility: "PUBLIC", ...(type ? { type } : {}), ...(search ? { OR: [{ auctionNumber: { contains: search, mode: "insensitive" } }, { title: { contains: search, mode: "insensitive" } }] } : {}) },
     orderBy: { scheduledStartAt: "asc" }, take: 50,
-    select: { id: true, auctionNumber: true, title: true, type: true, status: true, scheduledStartAt: true, scheduledEndAt: true, currency: true, bidStepAmount: true },
+    select: { id: true, auctionNumber: true, title: true, type: true, status: true, scheduledStartAt: true, scheduledEndAt: true, timezone: true, currency: true, bidStepAmount: true },
   });
 }
 

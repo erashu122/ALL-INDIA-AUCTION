@@ -27,3 +27,4 @@ Thumbs.db
 
 # development upload storage, when configured inside the workspace
 /storage
+*.tsbuildinfo

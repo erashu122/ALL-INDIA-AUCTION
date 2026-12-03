@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { formatAuctionTimeInput, parseAuctionLocalTime } from "../../lib/auction-schedule.ts";
 import { prisma } from "../../lib/prisma.ts";
 import type { AuthenticatedUser } from "../../types/auth.ts";
 import {
@@ -124,6 +125,34 @@ test("draft form validation requires valid, unique lots", () => {
   const duplicateLots = validateDraftAuctionForm({ ...base, itemsPayload: JSON.stringify([{ lotNumber: "1", name: "One", quantity: "1", unit: "unit" }, { lotNumber: "1", name: "Two", quantity: "1", unit: "unit" }]) });
   assert.equal(duplicateLots.success, false);
 
-  const valid = validateDraftAuctionForm({ ...base, itemsPayload: JSON.stringify([{ lotNumber: "1", name: "One", quantity: "1", unit: "unit" }, { lotNumber: "2", name: "Two", quantity: "2", unit: "unit" }]) });
+  const lots = [
+    { lotNumber: "1", name: "One", quantity: "1", unit: "unit" },
+    { lotNumber: "2", name: "Two", quantity: "2", unit: "unit", bidStepAmount: "15" },
+  ];
+  const valid = validateDraftAuctionForm({ ...base, itemsPayload: JSON.stringify(lots) });
   assert.equal(valid.success, true);
+  assert.deepEqual(valid.data.items.map((item) => item.bidStepAmount), [10, 15]);
+  assert.equal(valid.data.scheduledStartAt.toISOString(), "2030-01-01T04:30:00.000Z");
+  assert.equal(valid.data.endAt.toISOString(), "2030-01-01T05:30:00.000Z");
+
+  const invalidZone = validateDraftAuctionForm({ ...base, timezone: "Mars/Olympus", itemsPayload: JSON.stringify(lots) });
+  assert.equal(invalidZone.success, false);
+  assert.ok(invalidZone.errors.timezone);
+
+  const invalid = validateDraftAuctionForm({
+    ...base,
+    itemsPayload: JSON.stringify([{ ...lots[0], bidStepAmount: "0" }]),
+  });
+  assert.equal(invalid.success, false);
+});
+
+test("auction schedule round-trips saved times and rejects skipped or repeated hours", () => {
+  const zone = "America/New_York";
+  const saved = new Date("2030-07-01T04:00:09.123Z");
+  const editValue = formatAuctionTimeInput(saved, zone);
+  assert.equal(editValue, "2030-07-01T00:00:09.123");
+  assert.deepEqual(parseAuctionLocalTime(editValue, zone), saved);
+  assert.equal(parseAuctionLocalTime("2026-03-08T02:30", zone), undefined);
+  assert.equal(parseAuctionLocalTime("2026-11-01T01:30", zone), undefined);
+  assert.equal(parseAuctionLocalTime("2030-02-30T10:00", zone), undefined);
 });

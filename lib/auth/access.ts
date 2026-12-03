@@ -52,7 +52,7 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
     !user ||
     user.status !== "ACTIVE" ||
     (user.passwordChangedAt !== null &&
-      session.issuedAt * 1000 < user.passwordChangedAt.getTime())
+      (session.issuedAtMs ?? session.issuedAt * 1000) < user.passwordChangedAt.getTime())
   ) {
     return null;
   }
@@ -76,6 +76,7 @@ export async function requirePortalAccess(portal: PortalKey) {
   if (!canAccessPortal(user.role, portal)) {
     redirect(getPortalHome(user.role));
   }
+  if (user.mustChangePassword) redirect("/change-password");
 
   return user;
 }

@@ -7,6 +7,7 @@ import { localFileStorage, type FileStorage } from "../lib/storage/local-file-st
 import type { AuthenticatedUser } from "../types/auth.ts";
 
 export class AuctionFileError extends Error {}
+export const publicAuctionFileStatuses = ["PUBLISHED", "UPCOMING", "LIVE", "EXTENDED", "CLOSED", "RESULT_DECLARED", "COMPLETED"] as const;
 type Kind = "document" | "media";
 
 function extension(name: string) { return path.extname(name).slice(1).toLowerCase(); }
@@ -54,7 +55,8 @@ export async function listAuctionFiles(actor: AuthenticatedUser, auctionId: stri
 export async function readAuctionFile(actor: AuthenticatedUser | null, auctionId: string, kind: Kind, fileId: string, storage: FileStorage = localFileStorage) {
   const record = kind === "document" ? await prisma.auctionDocument.findFirst({ where: { id: fileId, auctionId }, select: { fileKey: true, fileName: true, mimeType: true, access: true, auction: { select: { status: true, visibility: true } } } }) : await prisma.auctionMedia.findFirst({ where: { id: fileId, auctionId }, select: { fileKey: true, fileName: true, mimeType: true, access: true, auction: { select: { status: true, visibility: true } } } });
   if (!record) throw new AuctionFileError("File not found.");
-  const isPublic = record.access === "PUBLIC" && record.auction.status === "PUBLISHED" && record.auction.visibility === "PUBLIC";
+  const isPublic = record.access === "PUBLIC" && record.auction.visibility === "PUBLIC"
+    && publicAuctionFileStatuses.some((status) => status === record.auction.status);
   if (!isPublic && (!actor || !await canReadPrivate(actor, auctionId))) throw new AuctionFileError("You cannot access this file.");
   return { bytes: await storage.get(record.fileKey), name: record.fileName ?? "download", mimeType: record.mimeType ?? "application/octet-stream" };
 }

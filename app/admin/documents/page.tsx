@@ -1,7 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { WorkspaceDocuments } from "@/components/portal/workspace-records";
 
 export default function AdminDocumentsPage() {
-  return (
-    <RoutePlaceholder pageName="Admin Documents" route="/admin/documents" role="Admin" />
-  );
+  return <WorkspaceDocuments portal="admin" />;
 }

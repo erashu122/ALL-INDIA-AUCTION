@@ -1,11 +1,5 @@
-import { RoutePlaceholder } from "@/components/routing";
+import { WorkspaceDocuments } from "@/components/portal/workspace-records";
 
 export default function VendorDocumentsPage() {
-  return (
-    <RoutePlaceholder
-      pageName="Vendor Documents"
-      route="/vendor/documents"
-      role="Vendor"
-    />
-  );
+  return <WorkspaceDocuments portal="vendor" />;
 }
