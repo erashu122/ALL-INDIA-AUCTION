@@ -49,14 +49,14 @@ async function transition(auctionId: string, from: "DRAFT" | "SUBMITTED" | "UNDE
   return prisma.$transaction(async (tx) => {
     const result = await tx.auction.updateMany({
       where: { id: auctionId, status: from, updatedAt },
-      data: { status: to, updatedById: actor.id, ...(to === "APPROVED" ? { approvedById: actor.id, approvedAt: new Date() } : {}), ...(to === "REJECTED" ? { rejectedAt: new Date() } : {}) },
+      data: { status: to, updatedById: actor.id, ...(action === "AUCTION_APPROVED" ? { approvedById: actor.id, approvedAt: new Date() } : {}), ...(to === "REJECTED" ? { rejectedAt: new Date() } : {}) },
     });
     if (result.count !== 1) throw new AuctionReviewError("This auction has already changed state. Refresh the page and try again.");
     await tx.auditLog.create({ data: { actorUserId: actor.id, action, entityType: "AUCTION", entityId: auctionId, newValue: { from, to, ...extra } } });
   });
 }
 
-export async function submitAuctionForReview(actor: AuthenticatedUser, auctionId: string) {
+export async function submitAuctionForReview(actor: AuthenticatedUser, auctionId: string, skipGmbApproval = false) {
   const isAdmin = actor.role === "ADMIN" || actor.role === "SUPER_ADMIN";
   if (actor.mustChangePassword || (isAdmin && !roleHasPermission(actor.role, "AUCTIONS:CREATE"))) {
     throw new AuctionReviewError("You are not allowed to submit auctions for review.");
@@ -65,6 +65,12 @@ export async function submitAuctionForReview(actor: AuthenticatedUser, auctionId
   const auction = await validateAuctionCompleteness(auctionId);
   if (organizationId !== undefined && auction.clientOrganizationId !== organizationId) {
     throw new AuctionReviewError("You cannot submit another organization’s auction.");
+  }
+  if (skipGmbApproval) {
+    assertReviewer(actor);
+    if (auction.gmbApprovalRequired) throw new AuctionReviewError("GMB approval is required for this event. Refresh the event and submit it for review.");
+    await transition(auctionId, "DRAFT", "APPROVED", actor, "AUCTION_GMB_APPROVAL_NOT_REQUIRED", { auctionNumber: auction.auctionNumber }, auction.updatedAt);
+    return;
   }
   await transition(auctionId, "DRAFT", "SUBMITTED", actor, "AUCTION_SUBMITTED_FOR_REVIEW", { auctionNumber: auction.auctionNumber }, auction.updatedAt);
 }

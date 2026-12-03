@@ -19,10 +19,12 @@ export function AuctionReviewActions({
   auctionId,
   portal,
   status,
+  gmbApprovalRequired = true,
 }: {
   auctionId: string;
   portal: "admin" | "client";
   status: string;
+  gmbApprovalRequired?: boolean;
 }) {
   const action =
     portal === "client"
@@ -58,6 +60,7 @@ export function AuctionReviewActions({
     return null;
   }
 
+  const skipGmbApproval = portal === "admin" && status === "DRAFT" && !gmbApprovalRequired;
   return (
     <div className="mt-5 space-y-3">
       {state.error ? (
@@ -65,13 +68,14 @@ export function AuctionReviewActions({
       ) : null}
 
       <form action={formAction}>
+        {skipGmbApproval && <input type="hidden" name="skipGmbApproval" value="true" />}
         <Button disabled={pending} type="submit">
           {portal === "client"
             ? status === "DRAFT"
               ? "Submit for review"
               : "Edit and resubmit"
             : status === "DRAFT"
-              ? "Submit for review"
+              ? skipGmbApproval ? "Mark ready for publishing" : "Submit for GMB approval"
               : status === "SUBMITTED"
                 ? "Start review"
                 : status === "UNDER_REVIEW"

@@ -73,7 +73,11 @@ async function createDraft(formData: FormData, eventOnly: boolean,
   let auction: Awaited<ReturnType<typeof createDraftAuction>>;
 
   try {
-    auction = await createDraftAuction(actor, validated.data, {
+    auction = await createDraftAuction(actor, {
+      ...validated.data,
+      gmbApprovalRequired: eventOnly ? values.gmbApprovalRequired !== "optional" : undefined,
+      vendorDocumentRequired: validated.data.type === "FORWARD",
+    }, {
       newClientOrganizationName: eventOnly && values.clientOrganizationId === "new-client"
         ? values.newClientOrganizationName ?? "" : undefined,
     });
@@ -142,7 +146,11 @@ async function updateDraft(auctionId: string, formData: FormData, eventOnly: boo
     auction = await updateDraftAuction(
       actor,
       auctionId,
-      validated.data,
+      {
+        ...validated.data,
+        gmbApprovalRequired: eventOnly ? values.gmbApprovalRequired !== "optional" : undefined,
+        vendorDocumentRequired: validated.data.type === "FORWARD" ? true : undefined,
+      },
       { preserveItems: eventOnly },
     );
   } catch (error) {

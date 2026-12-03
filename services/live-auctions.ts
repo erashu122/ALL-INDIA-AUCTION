@@ -31,7 +31,13 @@ async function vendorId(actor: AuthenticatedUser) {
 function eligibleForAuction(vendorOrganizationId: string): Prisma.AuctionWhereInput {
   return {
     participations: { some: { vendorOrganizationId, ...approvedParticipation } },
-    OR: [{ emdRequired: false }, { emdRecords: { some: { vendorOrganizationId, status: "VERIFIED" } } }],
+    AND: [
+      { OR: [{ emdRequired: false }, { emdRecords: { some: { vendorOrganizationId, status: "VERIFIED" } } }] },
+      { OR: [
+        { vendorDocumentRequired: false },
+        { participations: { some: { vendorOrganizationId, verificationDocument: { is: { verifiedAt: { not: null } } } } } },
+      ] },
+    ],
   };
 }
 
@@ -293,7 +299,11 @@ async function respondWithProxy(tx: Prisma.TransactionClient, context: BidContex
       auctionItemId: lot.id,
       vendorOrganization: {
         isActive: true,
-        vendorParticipations: { some: { auctionId: auction.id, ...participationWithLotAccess(lot.id) } },
+        vendorParticipations: { some: {
+          auctionId: auction.id,
+          ...participationWithLotAccess(lot.id),
+          ...(auction.vendorDocumentRequired ? { verificationDocument: { is: { verifiedAt: { not: null } } } } : {}),
+        } },
         emdRecords: auction.emdRequired ? { some: { auctionId: auction.id, status: "VERIFIED" } } : undefined,
       },
     },

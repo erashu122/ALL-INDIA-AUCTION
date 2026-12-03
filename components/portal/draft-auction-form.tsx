@@ -62,6 +62,7 @@ export type DraftFormData = {
 
   emdAmount?: string | null;
   emdRequired: boolean;
+  gmbApprovalRequired: boolean;
 
   extensionDurationMinutes?: number | null;
 
@@ -108,7 +109,7 @@ export function DraftAuctionForm({
   portal = "client",
 }: DraftAuctionFormProps) {
   const eventOnly = portal === "admin";
-  const [emdRequired, setEmdRequired] = useState(initial?.emdRequired ?? false);
+  const [emdRequired, setEmdRequired] = useState(initial?.emdRequired ?? true);
   const [clientChoice, setClientChoice] = useState(initial?.clientOrganizationId ?? (eventOnly && !clientOrganizations?.length ? "new-client" : ""));
   const [scheduledStartAt, setScheduledStartAt] = useState(initial?.scheduledStartAt ?? "");
   const [scheduledEndAt, setScheduledEndAt] = useState(initial?.scheduledEndAt ?? "");
@@ -997,13 +998,23 @@ export function DraftAuctionForm({
         </label>
       </Card>
 
-      {/* EMD */}
+      {eventOnly && (
+        <Card className="space-y-3">
+          <SectionTitle title="GMB approval" description="Choose the review policy for this event." />
+          <Field label="Review policy">
+            <Select name="gmbApprovalRequired" defaultValue={initial?.gmbApprovalRequired === false ? "optional" : "required"}>
+              <option value="required">Require GMB approval</option>
+              <option value="optional">Proceed without GMB approval</option>
+            </Select>
+          </Field>
+        </Card>
+      )}
 
-      {!isRank ? (
+      {isForward ? (
         <Card className="grid gap-4 md:grid-cols-2">
           <SectionTitle
             title="7. EMD & Security"
-            description="Vendors submit a deposit reference for admin verification."
+            description="Vendors submit a document for approval. When EMD is enabled, their deposit also needs verification."
           />
 
           <label className="flex items-center gap-2 self-end text-sm font-medium">
@@ -1050,7 +1061,7 @@ export function DraftAuctionForm({
             />
           </Field>
         </Card>
-      ) : null}
+      ) : isReverse ? <Card><SectionTitle title="EMD" description="Reverse events are EMD-free." /></Card> : null}
 
       {/* SAVE */}
 

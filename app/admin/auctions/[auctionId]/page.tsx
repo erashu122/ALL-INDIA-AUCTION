@@ -37,7 +37,7 @@ export default async function AdminAuctionDetailsPage({
     <div className="space-y-6">
       {auction.status === "APPROVED" && auction.type !== "RANK" && (
         <Card className="mx-auto max-w-5xl space-y-2">
-          <h2 className="font-semibold">Approved event</h2>
+          <h2 className="font-semibold">{auction.gmbApprovalRequired ? "Approved event" : "Event ready to publish"}</h2>
           <p className="text-sm text-[var(--color-text-muted)]">{auction.participationType === "RESTRICTED" ? "Grant bid access to the selected vendors, then publish the event." : "Publish the event when ready. You can grant bid access to vendors here."}</p>
           <Link className="inline-block text-sm font-medium text-[var(--color-brand-text)] hover:underline" href={`/admin/auctions/${auctionId}/bid-permissions`}>Manage vendor permissions</Link>
         </Card>

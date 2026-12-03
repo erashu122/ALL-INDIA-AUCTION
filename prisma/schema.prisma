@@ -350,6 +350,8 @@ model Auction {
   extensionTriggerMinutes    Int?
   maximumExtensions          Int?
   emdRequired                Boolean               @default(false)
+  gmbApprovalRequired        Boolean               @default(true)
+  vendorDocumentRequired     Boolean               @default(false)
   emdAmount                  Decimal?              @db.Decimal(18, 2)
   emdCurrency                String?
   securityDepositRequirement String?
@@ -498,12 +500,25 @@ model VendorParticipation {
   reviewedBy           User?               @relation("ParticipationReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   emdRecords           EmdRecord[]
   lotBidPermissions    LotBidPermission[]
+  verificationDocument VendorVerificationDocument?
 
   @@unique([auctionId, vendorOrganizationId])
   @@index([auctionId])
   @@index([vendorOrganizationId])
   @@index([status])
   @@index([eligibilityStatus])
+}
+
+model VendorVerificationDocument {
+  participationId String   @id
+  fileName        String
+  contents        Bytes
+  submittedAt     DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  verifiedAt      DateTime?
+  rejectionReason String?
+
+  participation VendorParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
 }
 
 model LotBidPermission {

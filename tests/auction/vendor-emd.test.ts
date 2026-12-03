@@ -9,7 +9,7 @@ import { updateEventBidPermissions, type UpdateEventBidPermissions } from "../..
 import { getVendorBidRoom, listVendorLiveAuctions } from "../../services/live-auctions.ts";
 import { getVendorAuctionView, getVendorDiscoverableAuctions } from "../../services/vendor-participation.ts";
 
-test("an assigned vendor can submit EMD for a private reverse auction before receiving bidding access", async () => {
+test("an assigned vendor can submit EMD for a private forward auction before receiving bidding access", async () => {
   const [client, adminUser, vendorUser] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { email: "client@example.test" } }),
     prisma.user.findUniqueOrThrow({ where: { email: "admin@example.test" } }),
@@ -20,7 +20,7 @@ test("an assigned vendor can submit EMD for a private reverse auction before rec
   const vendorOrganizationId = vendorUser.organizations.find(({ isPrimary }) => isPrimary)?.organizationId;
   assert.ok(vendorOrganizationId);
   const auction = await createDraftAuction(client, {
-    type: "REVERSE", category: "Test", title: "Private reverse EMD test", participationType: "RESTRICTED",
+    type: "FORWARD", category: "Test", title: "Private forward EMD test", participationType: "RESTRICTED",
     scheduledStartAt: new Date(Date.now() - 60_000), endAt: new Date(Date.now() + 600_000),
     timezone: "Asia/Kolkata", visibility: "PRIVATE", currency: "INR", autoExtensionEnabled: false,
     emdRequired: true, emdAmount: 300, bidStepAmount: 10,

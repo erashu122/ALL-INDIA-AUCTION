@@ -13,17 +13,19 @@ export default async function EventWorkspaceLayout({ children, params }: { child
   const { auctionId } = await params;
   const event = await prisma.auction.findUnique({
     where: { id: auctionId },
-    select: { title: true, auctionNumber: true, type: true, status: true, timezone: true, scheduledStartAt: true, scheduledEndAt: true },
+    select: { title: true, auctionNumber: true, type: true, status: true, timezone: true, scheduledStartAt: true, scheduledEndAt: true, vendorDocumentRequired: true },
   });
   if (!event) notFound();
   const base = `/admin/auctions/${auctionId}`;
   const canMonitor = event.type !== "RANK" && [...liveAuctionStatuses, "CLOSED", "RESULT_DECLARED", "COMPLETED"].includes(event.status);
   const navigation = [
     [base, "Overview & approval"],
+    ...(event.status === "DRAFT" ? [[`${base}/edit`, "Event setup"]] : []),
     [`${base}/sub-events`, "Sub-events"],
     [`${base}/deposits`, "EMD & taxes"],
     [`${base}/schedule`, "Schedule & extension"],
     [`${base}/bid-permissions`, "Bid permissions"],
+    ...(event.vendorDocumentRequired ? [[`${base}/verification`, "Vendor verification"]] : []),
     [`${base}/files`, "Documents & images"],
     ...(canMonitor ? [[`${base}/live#announcement`, "Live control & flash message"]] : []),
     [`${base}/reports`, "Event reports"],
