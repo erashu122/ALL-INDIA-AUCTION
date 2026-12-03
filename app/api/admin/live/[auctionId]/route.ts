@@ -17,6 +17,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ auc
   if (data?.type === "extend" && typeof data.minutes === "number" && typeof data.reason === "string"
     && Array.isArray(data.lotIds) && data.lotIds.every((id: unknown) => typeof id === "string")) {
     command = { type: "extend", lotIds: data.lotIds, minutes: data.minutes, reason: data.reason };
+  } else if (data?.type === "extend-to" && typeof data.closesAt === "string" && typeof data.reason === "string"
+    && Array.isArray(data.lotIds) && data.lotIds.every((id: unknown) => typeof id === "string")) {
+    command = { type: "extend-to", lotIds: data.lotIds, closesAt: data.closesAt, reason: data.reason };
   } else if (data?.type === "notice" && typeof data.message === "string") {
     command = { type: "notice", message: data.message };
   } else if (data?.type === "clear-notice") {

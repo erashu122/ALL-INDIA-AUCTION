@@ -1,9 +1,11 @@
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 
 import { formatAuctionTime } from "@/lib/auction-schedule";
 import { requireRole } from "@/lib/auth/access";
 import { prisma } from "@/lib/prisma";
-import { Badge, Button, Card } from "@/components/ui";
+import { Badge, Button, Card, Input, Select } from "@/components/ui";
+import { reportPageIndex } from "@/services/admin-reports";
 
 const statusLabels: Record<string, string> = {
   DRAFT: "Draft",
@@ -28,13 +30,20 @@ const typeLabels: Record<string, string> = {
   RANK: "Rank",
 };
 
-export default async function AdminAuctionsPage() {
+export default async function AdminAuctionsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; page?: string }> }) {
   await requireRole(["ADMIN", "SUPER_ADMIN"]);
 
-  const auctions = await prisma.auction.findMany({
-    orderBy: {
-      updatedAt: "desc",
-    },
+  const filters = await searchParams;
+  const query = typeof filters.q === "string" ? filters.q.trim().slice(0, 100) : "";
+  const status = typeof filters.status === "string" && Object.hasOwn(statusLabels, filters.status) ? filters.status as keyof typeof import("@prisma/client").AuctionStatus : undefined;
+  const page = reportPageIndex(filters.page);
+  const where = {
+    status,
+    ...(query ? { OR: [{ auctionNumber: { contains: query, mode: "insensitive" } }, { title: { contains: query, mode: "insensitive" } }, { tenderNumber: { contains: query, mode: "insensitive" } }] } : {}),
+  } satisfies Prisma.AuctionWhereInput;
+  const [rows, stats, matching] = await Promise.all([prisma.auction.findMany({
+    where, skip: page * 30, take: 31,
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     select: {
       id: true,
       auctionNumber: true,
@@ -60,7 +69,10 @@ export default async function AdminAuctionsPage() {
         },
       },
     },
-  });
+  }), prisma.auction.groupBy({ by: ["status"], _count: { _all: true } }), prisma.auction.count({ where })]);
+  const auctions = rows.slice(0, 30);
+  const count = (statuses?: string[]) => stats.reduce((total, item) => total + (!statuses || statuses.includes(item.status) ? item._count._all : 0), 0);
+  const pageHref = (index: number) => `/admin/auctions?${new URLSearchParams({ ...(query ? { q: query } : {}), ...(status ? { status } : {}), page: String(index + 1) })}`;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -71,7 +83,7 @@ export default async function AdminAuctionsPage() {
           </p>
 
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">
-            Admin Auctions
+            Events
           </h1>
 
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
@@ -88,40 +100,28 @@ export default async function AdminAuctionsPage() {
         <Card className="p-5">
           <p className="text-sm text-slate-500">Total Auctions</p>
           <p className="mt-2 text-3xl font-semibold text-slate-950">
-            {auctions.length}
+            {count()}
           </p>
         </Card>
 
         <Card className="p-5">
           <p className="text-sm text-slate-500">Drafts</p>
           <p className="mt-2 text-3xl font-semibold text-slate-950">
-            {auctions.filter((auction) => auction.status === "DRAFT").length}
+            {count(["DRAFT"])}
           </p>
         </Card>
 
         <Card className="p-5">
           <p className="text-sm text-slate-500">Under Review</p>
           <p className="mt-2 text-3xl font-semibold text-slate-950">
-            {
-              auctions.filter(
-                (auction) =>
-                  auction.status === "SUBMITTED" ||
-                  auction.status === "UNDER_REVIEW",
-              ).length
-            }
+            {count(["SUBMITTED", "UNDER_REVIEW"])}
           </p>
         </Card>
 
         <Card className="p-5">
           <p className="text-sm text-slate-500">Live / Upcoming</p>
           <p className="mt-2 text-3xl font-semibold text-slate-950">
-            {
-              auctions.filter(
-                (auction) =>
-                  auction.status === "LIVE" ||
-                  auction.status === "UPCOMING",
-              ).length
-            }
+            {count(["LIVE", "UPCOMING", "EXTENDED", "PUBLISHED"])}
           </p>
         </Card>
       </div>
@@ -140,16 +140,24 @@ export default async function AdminAuctionsPage() {
             </div>
 
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-              {auctions.length} records
+              {matching} matching
             </span>
           </div>
         </div>
+
+        <form action="/admin/auctions" className="grid gap-3 border-b border-[var(--color-border)] px-6 py-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+          <Input name="q" aria-label="Search event number or title" placeholder="Search event number, title or tender reference" defaultValue={query} />
+          <Select name="status" aria-label="Event status" defaultValue={status ?? ""}><option value="">All statuses</option>
+            {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
+          <Button variant="outline" type="submit">Search</Button>
+        </form>
 
         {auctions.length === 0 ? (
           <div className="px-6 py-16 text-center">
             <div className="mx-auto max-w-md">
               <div className="text-lg font-semibold text-slate-900">
-                No auctions created yet
+              {query || status ? "No events match your filters" : page > 0 ? "No events on this page" : "No events created yet"}
               </div>
 
               <p className="mt-2 text-sm text-slate-500">
@@ -247,7 +255,7 @@ export default async function AdminAuctionsPage() {
 
                     <div className="flex shrink-0 gap-2">
                       <Link href={`/admin/auctions/${auction.id}`}>
-                        <Button variant="secondary">View</Button>
+                          <Button variant="secondary">Open event</Button>
                       </Link>
 
                       {auction.status === "DRAFT" && (
@@ -263,6 +271,9 @@ export default async function AdminAuctionsPage() {
           </div>
         )}
       </Card>
+      {(page > 0 || rows.length > 30) && <nav className="flex gap-4 text-sm font-medium text-[var(--color-brand-text)]" aria-label="Event pages">
+        {page > 0 && <Link href={pageHref(page - 1)}>Previous page</Link>}{rows.length > 30 && <Link href={pageHref(page + 1)}>Next page</Link>}
+      </nav>}
     </div>
   );
 }

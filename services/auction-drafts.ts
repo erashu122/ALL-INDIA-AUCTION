@@ -621,6 +621,7 @@ export async function getAuthorizedAuctionDraft(
       extensionDurationMinutes: true,
       emdRequired: true,
       emdAmount: true,
+      emdCurrency: true,
       securityDepositRequirement: true,
       clientOrganization: {
         select: {
@@ -1044,5 +1045,36 @@ export async function changeDraftSubEvent(actor: AuthenticatedUser, auctionId: s
 
     await tx.auction.update({ where: { id: auctionId }, data: { updatedById: actor.id } });
     await tx.auditLog.create({ data: { actorUserId: actor.id, action, entityType: "AUCTION", entityId: auctionId, newValue: { lotNumber } } });
+  });
+}
+
+export async function importDraftSubEvents(actor: AuthenticatedUser, auctionId: string, updatedAt: string, rows: readonly Record<string, unknown>[]) {
+  if ((actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN") || actor.mustChangePassword || !roleHasPermission(actor.role, "AUCTIONS:UPDATE")) {
+    throw new AuctionDraftError("Admin access is required to import sub-events.");
+  }
+  if (!rows.length || rows.length > 1000) throw new AuctionDraftError("Import between 1 and 1,000 sub-events.");
+  return prisma.$transaction(async (tx) => {
+    await lockAuction(tx, auctionId);
+    const event = await tx.auction.findUnique({ where: { id: auctionId }, select: { status: true, updatedAt: true, type: true, currency: true, bidStepAmount: true } });
+    if (event?.status !== "DRAFT") throw new AuctionDraftError("CSV import is only available for draft events.");
+    if (event.updatedAt.toISOString() !== updatedAt) throw new AuctionDraftError("This event changed. Refresh the event before importing.");
+    const validated = validateDraftLots(JSON.stringify(rows), event.type, event.bidStepAmount?.toNumber());
+    if (!validated.success) {
+      const messages = Object.entries(validated.errors).slice(0, 8).map(([field, message]) => {
+        const row = /^item-(\d+)/.exec(field);
+        return row ? `CSV row ${Number(row[1]) + 2}: ${message}` : message;
+      });
+      throw new AuctionDraftError(messages.join(" "));
+    }
+    const existing = await tx.auctionItem.findFirst({
+      where: { auctionId, lotNumber: { in: validated.data.map(({ lotNumber }) => lotNumber) } }, select: { lotNumber: true },
+    });
+    if (existing) throw new AuctionDraftError(`Lot ${existing.lotNumber} already exists. Use unique numbers for new lots.`);
+    const { count } = await tx.auctionItem.createMany({ data: validated.data.map((item, index) => ({
+      auctionId, ...draftLotData({ ...item, bidStepAmount: event.type !== "RANK" && rows[index].bidStepAmount ? item.bidStepAmount : undefined }, event.currency),
+    })) });
+    await tx.auction.update({ where: { id: auctionId }, data: { updatedById: actor.id } });
+    await tx.auditLog.create({ data: { actorUserId: actor.id, action: "SUB_EVENTS_IMPORTED", entityType: "AUCTION", entityId: auctionId, newValue: { count } } });
+    return count;
   });
 }

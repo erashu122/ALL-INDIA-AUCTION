@@ -4,9 +4,33 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getAuthenticatedUser } from "@/lib/auth";
-import { AuctionDraftError, changeDraftSubEvent } from "@/services/auction-drafts";
+import { AuctionDraftError, changeDraftSubEvent, importDraftSubEvents } from "@/services/auction-drafts";
+import { parseSubEventCsv } from "@/services/sub-event-csv";
 
 export type SubEventActionState = { error?: string };
+export type SubEventImportState = { error?: string; count?: number };
+
+export async function importSubEventsAction(auctionId: string, updatedAt: string, _previous: SubEventImportState, formData: FormData): Promise<SubEventImportState> {
+  const actor = await getAuthenticatedUser();
+  if (!actor) return { error: "Sign in again to import sub-events." };
+  const csv = formData.get("file");
+  if (!(csv instanceof File) || !csv.name.toLowerCase().endsWith(".csv") || !csv.size || csv.size > 512 * 1024) {
+    return { error: "Choose a non-empty CSV file up to 512 KB." };
+  }
+  try {
+    let text: string;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(await csv.arrayBuffer()); }
+    catch { return { error: "Save the spreadsheet as CSV UTF-8, then upload it again." }; }
+    const count = await importDraftSubEvents(actor, auctionId, updatedAt, parseSubEventCsv(text));
+    revalidatePath(`/admin/auctions/${auctionId}`, "layout");
+    revalidatePath("/admin/auctions");
+    return { count };
+  } catch (error) {
+    if (error instanceof AuctionDraftError) return { error: error.message };
+    console.error("Could not import sub-events", error);
+    return { error: "Could not import lots. Refresh the event and check the list before retrying." };
+  }
+}
 
 export async function saveSubEventAction(
   auctionId: string, lotId: string | undefined, updatedAt: string, _previous: SubEventActionState, formData: FormData,

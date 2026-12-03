@@ -15,7 +15,7 @@ export async function extendLotDeadlines(
   auctionId: string,
   auctionDeadline: Date,
   lots: readonly { id: string; biddingEndsAt: Date | null }[],
-  minutes: number,
+  extension: number | Date,
   markExtended = true,
 ) {
   // Preserve every unselected lot's deadline before moving the auction's overall close.
@@ -28,7 +28,7 @@ export async function extendLotDeadlines(
   const batches = new Map<number, string[]>();
   for (const lot of lots) {
     const deadline = effectiveLotDeadline(lot.biddingEndsAt, auctionDeadline);
-    const endsAt = new Date(deadline.getTime() + minutes * 60_000);
+    const endsAt = typeof extension === "number" ? new Date(deadline.getTime() + extension * 60_000) : extension;
     const batch = batches.get(endsAt.getTime()) ?? [];
     batch.push(lot.id);
     batches.set(endsAt.getTime(), batch);

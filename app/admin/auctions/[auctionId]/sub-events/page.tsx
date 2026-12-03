@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import { toDraftFormData } from "@/components/portal/draft-auction-form-data";
 import { AuctionReviewActions } from "@/components/portal/auction-review-actions";
 import { SubEventForm } from "@/components/portal/sub-event-form";
+import { SubEventImport } from "@/components/portal/sub-event-import";
 import { Badge, Button, Card, EmptyState, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui";
 import { requirePortalAccess } from "@/lib/auth";
 import { getAuthorizedAuctionDraft } from "@/services/auction-drafts";
+import { subEventCsvTemplate } from "@/services/sub-event-csv";
 
 export default async function SubEventsPage({ params, searchParams }: {
   params: Promise<{ auctionId: string }>;
@@ -54,6 +56,7 @@ export default async function SubEventsPage({ params, searchParams }: {
           </div>}
         </Card>
       </div>
+      {canEdit && <SubEventImport auctionId={auctionId} updatedAt={draft.updatedAt} template={subEventCsvTemplate} />}
     </section>
   );
 }

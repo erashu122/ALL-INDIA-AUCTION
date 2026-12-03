@@ -58,6 +58,8 @@ export function LiveBidRoom({ room: initialRoom }: { room: VendorBidRoom }) {
     let version: string | null = null;
     let request: AbortController | undefined;
     let stopped = false;
+    let failures = 0;
+    let timer: number | undefined;
 
     async function refreshSnapshot() {
       if (document.visibilityState !== "visible" || request || stopped) return;
@@ -83,9 +85,13 @@ export function LiveBidRoom({ room: initialRoom }: { room: VendorBidRoom }) {
           version = response.headers.get("ETag");
           setRoom({ ...snapshot, serverTime });
         }
+        failures = 0;
         setConnection("connected");
       } catch {
-        if (!stopped) setConnection("reconnecting");
+        if (!stopped) {
+          failures = Math.min(failures + 1, 3);
+          setConnection("reconnecting");
+        }
       } finally {
         window.clearTimeout(timeout);
         request = undefined;
@@ -93,14 +99,29 @@ export function LiveBidRoom({ room: initialRoom }: { room: VendorBidRoom }) {
     }
 
     refresh.current = refreshSnapshot;
-    const interval = window.setInterval(() => void refreshSnapshot(), 2500);
-    const onVisibilityChange = () => void refreshSnapshot();
+    function queueRefresh() {
+      window.clearTimeout(timer);
+      // Stagger polling across rooms, and reduce retry traffic while a connection is unavailable.
+      if (stopped || document.visibilityState !== "visible") return;
+      timer = window.setTimeout(async () => {
+        await refreshSnapshot();
+        queueRefresh();
+      }, 2500 * 2 ** failures + Math.random() * 500);
+    }
+    function onVisibilityChange() {
+      window.clearTimeout(timer);
+      if (document.visibilityState === "visible") {
+        void refreshSnapshot();
+        queueRefresh();
+      }
+    }
+    queueRefresh();
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       stopped = true;
       request?.abort();
       refresh.current = null;
-      window.clearInterval(interval);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [finished, initialRoom.id, unavailable]);

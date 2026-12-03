@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileStorageConfig, fileTypes } from "../config/file-storage.ts";
 import { roleHasPermission } from "../lib/permissions.ts";
 import { prisma } from "../lib/prisma.ts";
-import { localFileStorage, type FileStorage } from "../lib/storage/local-file-storage.ts";
+import { auctionFileStorage } from "../lib/storage/auction-file-storage.ts";
+import type { FileStorage } from "../lib/storage/local-file-storage.ts";
 import type { AuthenticatedUser } from "../types/auth.ts";
 
 export class AuctionFileError extends Error {}
@@ -38,7 +39,7 @@ async function canReadPrivate(actor: AuthenticatedUser, auctionId: string) {
   return Boolean(await prisma.userOrganization.findFirst({ where: { userId: actor.id, organizationId: auction.clientOrganizationId }, select: { id: true } }));
 }
 
-async function upload(actor: AuthenticatedUser, auctionId: string, file: File, kind: Kind, type: string, auctionItemId?: string, storage: FileStorage = localFileStorage) {
+async function upload(actor: AuthenticatedUser, auctionId: string, file: File, kind: Kind, type: string, auctionItemId?: string, storage: FileStorage = auctionFileStorage) {
   await canManage(actor, auctionId); const validated = await validateAuctionFile(file, kind);
   if (auctionItemId && !await prisma.auctionItem.findFirst({ where: { id: auctionItemId, auctionId }, select: { id: true } })) throw new AuctionFileError("The selected lot does not belong to this auction.");
   const key = storage.createKey(`auctions/${auctionId}/${kind}`); await storage.put(key, validated.bytes);
@@ -52,7 +53,7 @@ export async function listAuctionFiles(actor: AuthenticatedUser, auctionId: stri
   return prisma.auction.findUniqueOrThrow({ where: { id: auctionId }, select: { items: { select: { id: true, lotNumber: true, name: true } }, documents: { orderBy: { createdAt: "desc" }, select: { id: true, name: true, type: true, fileName: true, mimeType: true, sizeInBytes: true, access: true, auctionItemId: true, createdAt: true, uploadedBy: { select: { name: true } } } }, media: { orderBy: { createdAt: "desc" }, select: { id: true, type: true, fileName: true, mimeType: true, sizeInBytes: true, access: true, auctionItemId: true, createdAt: true, uploadedBy: { select: { name: true } } } } } });
 }
 
-export async function readAuctionFile(actor: AuthenticatedUser | null, auctionId: string, kind: Kind, fileId: string, storage: FileStorage = localFileStorage) {
+export async function readAuctionFile(actor: AuthenticatedUser | null, auctionId: string, kind: Kind, fileId: string, storage: FileStorage = auctionFileStorage) {
   const record = kind === "document" ? await prisma.auctionDocument.findFirst({ where: { id: fileId, auctionId }, select: { fileKey: true, fileName: true, mimeType: true, access: true, auction: { select: { status: true, visibility: true } } } }) : await prisma.auctionMedia.findFirst({ where: { id: fileId, auctionId }, select: { fileKey: true, fileName: true, mimeType: true, access: true, auction: { select: { status: true, visibility: true } } } });
   if (!record) throw new AuctionFileError("File not found.");
   const isPublic = record.access === "PUBLIC" && record.auction.visibility === "PUBLIC"
@@ -61,7 +62,7 @@ export async function readAuctionFile(actor: AuthenticatedUser | null, auctionId
   return { bytes: await storage.get(record.fileKey), name: record.fileName ?? "download", mimeType: record.mimeType ?? "application/octet-stream" };
 }
 
-export async function deleteAuctionFile(actor: AuthenticatedUser, auctionId: string, kind: Kind, fileId: string, storage: FileStorage = localFileStorage) {
+export async function deleteAuctionFile(actor: AuthenticatedUser, auctionId: string, kind: Kind, fileId: string, storage: FileStorage = auctionFileStorage) {
   await canManage(actor, auctionId);
   const record = kind === "document" ? await prisma.auctionDocument.findFirst({ where: { id: fileId, auctionId }, select: { id: true, fileKey: true } }) : await prisma.auctionMedia.findFirst({ where: { id: fileId, auctionId }, select: { id: true, fileKey: true } });
   if (!record) throw new AuctionFileError("File not found.");

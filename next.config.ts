@@ -6,6 +6,7 @@ const projectRoot = dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {
     root: projectRoot,
   },

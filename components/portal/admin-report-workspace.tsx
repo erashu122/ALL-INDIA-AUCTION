@@ -7,17 +7,17 @@ import { getAdminReportRows, listReportAuctions, parseReportAuction, parseReport
 const pageSize = 50;
 export type AdminReportParams = { view?: string; auction?: string; page?: string };
 
-export async function AdminReportWorkspace({ params, bidsOnly = false }: { params: AdminReportParams; bidsOnly?: boolean }) {
+export async function AdminReportWorkspace({ params, bidsOnly = false, eventId }: { params: AdminReportParams; bidsOnly?: boolean; eventId?: string }) {
   const user = await requirePortalAccess("admin");
   const view = bidsOnly ? "bids" : parseReportView(params.view) ?? "summary";
   const report = reports[view];
   const page = reportPageIndex(params.page);
-  const auctionId = parseReportAuction(params.auction);
+  const auctionId = eventId ?? parseReportAuction(params.auction);
   const [entries, auctions] = await Promise.all([
     getAdminReportRows(user, view, { auctionId, offset: page * pageSize, limit: pageSize + 1 }),
-    listReportAuctions(user),
+    eventId ? [] : listReportAuctions(user),
   ]);
-  const path = bidsOnly ? "/admin/bids" : "/admin/reports";
+  const path = eventId ? `/admin/auctions/${eventId}/reports` : bidsOnly ? "/admin/bids" : "/admin/reports";
   const query = new URLSearchParams({ view });
   if (auctionId) query.set("auction", auctionId);
   const pageHref = (index: number) => {
@@ -31,7 +31,7 @@ export async function AdminReportWorkspace({ params, bidsOnly = false }: { param
     <section className="mx-auto max-w-7xl space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{bidsOnly ? "Bid history" : "Auction reports"}</h1>
+          <h1 className="text-2xl font-semibold">{eventId ? "Event reports" : bidsOnly ? "Bid history" : "Auction reports"}</h1>
           <p className="mt-2 text-sm text-slate-600">
             {bidsOnly ? "Review recorded bids by auction, vendor, lot and sequence." : "Review auction activity, participation, declared awards and deposits."}
           </p>
@@ -48,7 +48,7 @@ export async function AdminReportWorkspace({ params, bidsOnly = false }: { param
           })}
         </nav>
       )}
-      <Card>
+      {!eventId && <Card>
         <form action={path} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="view" value={view} />
           <label className="min-w-48 flex-1 space-y-1 text-sm font-medium">
@@ -60,7 +60,7 @@ export async function AdminReportWorkspace({ params, bidsOnly = false }: { param
           </label>
           <Button type="submit">Apply filter</Button>
         </form>
-      </Card>
+      </Card>}
       {entriesOnPage.length ? (
         <Card className="overflow-x-auto p-0">
           <Table>
@@ -73,7 +73,7 @@ export async function AdminReportWorkspace({ params, bidsOnly = false }: { param
             </TableBody>
           </Table>
         </Card>
-      ) : <EmptyState title="No matching records" description="Select another auction or report type." />}
+      ) : <EmptyState title="No matching records" description={eventId ? "This event has no records for the selected report." : "Select another auction or report type."} />}
       <nav className="flex gap-5 text-sm font-medium text-teal-800" aria-label="Report pages">
         {page > 0 && <Link href={pageHref(page - 1)}>Previous page</Link>}
         {entries.length > pageSize && <Link href={pageHref(page + 1)}>Next page</Link>}
