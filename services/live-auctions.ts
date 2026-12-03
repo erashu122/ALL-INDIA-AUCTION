@@ -165,13 +165,15 @@ export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: stri
       const standing = standings.get(item.id);
       const leader = standing?.leadingBid;
       const nextBid = nextBidAmount(type, leader, step, openingPrice);
+      const leading = standing?.myRank === 1;
+      const bidToWin = leading ? null : bidToWinAmount(type, leader, step, openingPrice, { minimumBidValue, maximumBidValue });
       return {
         ...item,
         quantity: quantity.toString(),
         endsAt: effectiveLotDeadline(biddingEndsAt, scheduledEndAt).toISOString(),
         bidCount: standing?.bidCount ?? 0,
         leadingBid: leader?.toFixed(2) ?? null,
-        leading: standing?.myRank === 1,
+        leading,
         myLastBid: standing?.myLastBid?.toFixed(2) ?? null,
         myRank: standing?.myRank ?? null,
         startingPrice: openingPrice?.toFixed(2) ?? null,
@@ -179,6 +181,7 @@ export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: stri
         proxyLimit: proxyBidLimits.at(0)?.amount.toFixed(2) ?? null,
         nextBid: nextBid?.gt(0) && (!minimumBidValue || nextBid.gte(minimumBidValue))
           && (!maximumBidValue || nextBid.lte(maximumBidValue)) ? nextBid.toFixed(2) : null,
+        bidToWin: bidToWin?.toFixed(2) ?? null,
       };
     }),
   };
@@ -195,6 +198,23 @@ function nextBidAmount(
   if (!leader) return openingPrice;
   if (!step || step.lte(0)) return null;
   return type === "FORWARD" ? leader.plus(step) : leader.minus(step);
+}
+
+function bidToWinAmount(
+  type: "FORWARD" | "REVERSE",
+  leader: Prisma.Decimal | undefined,
+  step: Prisma.Decimal | null,
+  openingPrice: Prisma.Decimal | null,
+  range: { minimumBidValue: Prisma.Decimal | null; maximumBidValue: Prisma.Decimal | null },
+) {
+  // The shortcut moves one step from the leader, or from the starting price before the first bid.
+  let quote = nextBidAmount(type, leader ?? openingPrice, step, null);
+  if (!quote) return null;
+  const { minimumBidValue, maximumBidValue } = range;
+  if (!leader && type === "FORWARD" && minimumBidValue) quote = Prisma.Decimal.max(quote, minimumBidValue);
+  if (!leader && type === "REVERSE" && maximumBidValue) quote = Prisma.Decimal.min(quote, maximumBidValue);
+  return quote.gt(0) && (!minimumBidValue || quote.gte(minimumBidValue))
+    && (!maximumBidValue || quote.lte(maximumBidValue)) ? quote : null;
 }
 
 function parseBidAmount(value: string) {
@@ -316,11 +336,17 @@ async function updateBidClock(tx: Prisma.TransactionClient, context: BidContext,
   }
 }
 
-export async function placeLiveBid(actor: AuthenticatedUser, auctionId: string, lotId: string, value: string) {
+export async function placeLiveBid(actor: AuthenticatedUser, auctionId: string, lotId: string, value: string, mode: "manual" | "bid-to-win" = "manual") {
   const organizationId = await vendorId(actor);
   const amount = parseBidAmount(value);
   return prisma.$transaction(async (tx) => {
     const context = await openBidContext(tx, organizationId, auctionId, lotId);
+    if (mode === "bid-to-win") {
+      if (context.leader?.vendorOrganizationId === organizationId) throw new LiveAuctionError("You are already leading this lot.");
+      const current = bidToWinAmount(context.type, context.leader?.amount, context.step, context.opening, context.auction);
+      if (!current) throw new LiveAuctionError("Bid to Win is unavailable at the current lot price.");
+      if (!amount.eq(current)) throw new LiveAuctionError("The price changed. Review the new Bid to Win amount before bidding again.");
+    }
     assertBidRange(context, amount);
     const target = nextBidAmount(context.type, context.leader?.amount, context.step, context.opening);
     if (target && (context.type === "FORWARD" ? amount.lt(target) : amount.gt(target))) {
@@ -330,7 +356,7 @@ export async function placeLiveBid(actor: AuthenticatedUser, auctionId: string, 
     const bid = await recordLiveBid(tx, context, { vendorOrganizationId: organizationId, actorUserId: actor.id, amount, isProxy: false });
     await respondWithProxy(tx, context, { vendorOrganizationId: organizationId, amount });
     await updateBidClock(tx, context, actor.id);
-    return bid;
+    return { ...bid, amount: amount.toFixed(2) };
   });
 }
 

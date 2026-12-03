@@ -194,7 +194,7 @@ export function LiveBidRoom({ room: initialRoom }: { room: VendorBidRoom }) {
               <colgroup><col className={styles.lotColumn} /><col className={styles.mineColumn} /><col className={styles.priceColumn} /><col className={styles.nextColumn} /><col className={styles.bidColumn} /><col className={styles.clockColumn} /></colgroup>
               <thead><tr>
                 <th scope="col">Lot / item</th><th scope="col">My last bid</th><th scope="col">{reverse ? "Lowest bid" : "Highest bid"}</th>
-                <th scope="col">Next valid bid</th><th scope="col">Bid controls</th><th scope="col">Lot timing</th>
+                <th scope="col">Bid to Win</th><th scope="col">Bid controls</th><th scope="col">Lot timing</th>
               </tr></thead>
               <tbody>
                 {shown.map((lot) => <LotBidRow key={lot.id} lot={lot} auctionId={room.id} currency={room.currency} reverse={reverse}
@@ -217,7 +217,7 @@ export function LiveBidRoom({ room: initialRoom }: { room: VendorBidRoom }) {
   );
 }
 
-type BidResponse = { error?: string; reference?: string };
+type BidResponse = { error?: string; reference?: string; amount?: string };
 
 const LotBidRow = memo(function LotBidRow({ lot, auctionId, currency, reverse, timezone, start, clock, active, closed, upcoming, afterUpdate }: {
   lot: Lot; auctionId: string; currency: string; reverse: boolean; timezone: string; start: number; clock: number;
@@ -225,13 +225,16 @@ const LotBidRow = memo(function LotBidRow({ lot, auctionId, currency, reverse, t
 }) {
   const [amount, setAmount] = useState("");
   const [state, action, pending] = useActionState<BidResponse, FormData>(async (_previous, formData) => {
+    const bidToWin = formData.get("mode") === "bid-to-win";
     try {
       const response = await fetch(`/api/vendor/live/${auctionId}/bid`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lotId: lot.id, amount: formData.get("amount") }), signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ lotId: lot.id, amount: formData.get("amount"), mode: bidToWin ? "bid-to-win" : undefined }),
+        signal: AbortSignal.timeout(15_000),
       });
       const result: BidResponse = await response.json();
-      if (response.ok) { setAmount(""); afterUpdate(); }
+      if (response.ok) setAmount("");
+      if (response.ok || bidToWin) afterUpdate();
       return result;
     } catch {
       return { error: "The bid could not be confirmed. Check My Bids before retrying." };
@@ -262,13 +265,19 @@ const LotBidRow = memo(function LotBidRow({ lot, auctionId, currency, reverse, t
         <span className="mt-1 block text-xs text-[var(--color-text-muted)]">{lot.bidCount} {lot.bidCount === 1 ? "bid" : "bids"}</span>
       </td>
       <td className={styles.next} role="cell">
-        <span className={styles.mobileLabel}>Next valid bid</span>
-        {!closed && lot.nextBid ? (
-          <button className={styles.nextBid} type="button" disabled={!active || pending} onClick={() => setAmount(lot.nextBid!)}
-            aria-label={`Fill next bid for lot ${lot.lotNumber}: ${currency} ${lot.nextBid}`}>
-            <span className={styles.amount}>{displayPrice(lot.nextBid)}</span>
-            <span className="block text-xs">Use amount ↗</span>
-          </button>
+        <span className={styles.mobileLabel}>Bid to Win</span>
+        {!closed && lot.bidToWin ? (
+          <form action={action}>
+            <input type="hidden" name="mode" value="bid-to-win" />
+            <input type="hidden" name="amount" value={lot.bidToWin} />
+            <button className={styles.nextBid} type="submit" disabled={!active || pending}
+              aria-label={`Bid to Win at ${currency} ${lot.bidToWin} for lot ${lot.lotNumber}`}>
+              <span className={styles.amount}>{displayPrice(lot.bidToWin)}</span>
+              <span className="block text-xs">{pending ? "Submitting…" : "Bid to Win ↗"}</span>
+            </button>
+          </form>
+        ) : !closed && lot.leading ? (
+          <span className="text-xs font-medium text-[var(--color-success)]">Already leading</span>
         ) : <span className={styles.amount}>—</span>}
       </td>
       <td className={styles.controls} role="cell">
@@ -285,7 +294,7 @@ const LotBidRow = memo(function LotBidRow({ lot, auctionId, currency, reverse, t
           </>
         )}
         {state.error && <p className="mt-2 break-words text-xs text-[var(--color-danger)]" role="alert">{state.error}</p>}
-        {state.reference && <p className="mt-2 text-xs text-[var(--color-success)]" role="status">Bid accepted · <Link href="/vendor/bids" className="underline">View receipt</Link></p>}
+        {state.reference && <p className="mt-2 text-xs text-[var(--color-success)]" role="status">Bid accepted{state.amount ? ` at ${currency} ${displayPrice(state.amount)}` : ""} · <Link href="/vendor/bids" className="underline">View receipt</Link></p>}
       </td>
       <td className={styles.timing} role="cell">
         <span className={styles.mobileLabel}>Lot timing</span>
@@ -319,7 +328,10 @@ function ProxyBidControls({ auctionId, lot, reverse, currency, active, afterUpda
       <summary className="cursor-pointer text-xs font-semibold text-[var(--color-brand-text)]">
         Auto Bid {lot.proxyLimit && `· ${currency} ${displayPrice(lot.proxyLimit)}`}
       </summary>
-      <p className="mt-2 text-xs text-[var(--color-text-muted)]">Automatically bid within your private {reverse ? "minimum price" : "maximum price"}.</p>
+      <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+        {reverse ? "Auto Bid can lower your bid by the lot decrement down to your private floor."
+          : "Auto Bid can raise your bid by the lot increment up to your private ceiling."}
+      </p>
       <form action={action} className="mt-2 space-y-2">
         <label className="block space-y-1 text-xs font-medium">
           <span>{reverse ? "Minimum price" : "Maximum price"} ({currency})</span>
