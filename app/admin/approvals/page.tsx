@@ -2,9 +2,11 @@ import { formatAuctionTime } from "@/lib/auction-schedule";
 import Link from "next/link";
 
 import { Badge, Card, EmptyState, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui";
+import { requirePortalAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export default async function AdminApprovalsPage() {
+  await requirePortalAccess("admin");
   const auctions = await prisma.auction.findMany({
     where: { status: { in: ["SUBMITTED", "UNDER_REVIEW"] } },
     orderBy: { updatedAt: "asc" },

@@ -19,7 +19,7 @@ async function clientOrganizationId(actor: AuthenticatedUser) {
 }
 
 function assertReviewer(actor: AuthenticatedUser) {
-  if ((actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN") || !roleHasPermission(actor.role, "AUCTIONS:APPROVE")) {
+  if ((actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN") || actor.mustChangePassword || !roleHasPermission(actor.role, "AUCTIONS:APPROVE")) {
     throw new AuctionReviewError("You are not allowed to review auctions.");
   }
 }
@@ -27,7 +27,7 @@ function assertReviewer(actor: AuthenticatedUser) {
 export async function validateAuctionCompleteness(auctionId: string) {
   const auction = await prisma.auction.findUnique({
     where: { id: auctionId },
-    include: { items: { select: { lotNumber: true, name: true, quantity: true, unit: true } } },
+    include: { items: { where: { status: "ACTIVE" }, select: { lotNumber: true, name: true, quantity: true, unit: true } } },
   });
   if (!auction) throw new AuctionReviewError("Auction not found.");
   const errors: string[] = [];
@@ -45,10 +45,10 @@ export async function validateAuctionCompleteness(auctionId: string) {
   return auction;
 }
 
-async function transition(auctionId: string, from: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "REJECTED", to: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "APPROVED" | "REJECTED", actor: AuthenticatedUser, action: string, extra?: Record<string, string>) {
+async function transition(auctionId: string, from: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "REJECTED", to: "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "APPROVED" | "REJECTED", actor: AuthenticatedUser, action: string, extra?: Record<string, string>, updatedAt?: Date) {
   return prisma.$transaction(async (tx) => {
     const result = await tx.auction.updateMany({
-      where: { id: auctionId, status: from },
+      where: { id: auctionId, status: from, updatedAt },
       data: { status: to, updatedById: actor.id, ...(to === "APPROVED" ? { approvedById: actor.id, approvedAt: new Date() } : {}), ...(to === "REJECTED" ? { rejectedAt: new Date() } : {}) },
     });
     if (result.count !== 1) throw new AuctionReviewError("This auction has already changed state. Refresh the page and try again.");
@@ -58,7 +58,7 @@ async function transition(auctionId: string, from: "DRAFT" | "SUBMITTED" | "UNDE
 
 export async function submitAuctionForReview(actor: AuthenticatedUser, auctionId: string) {
   const isAdmin = actor.role === "ADMIN" || actor.role === "SUPER_ADMIN";
-  if (isAdmin && !roleHasPermission(actor.role, "AUCTIONS:CREATE")) {
+  if (actor.mustChangePassword || (isAdmin && !roleHasPermission(actor.role, "AUCTIONS:CREATE"))) {
     throw new AuctionReviewError("You are not allowed to submit auctions for review.");
   }
   const organizationId = isAdmin ? undefined : await clientOrganizationId(actor);
@@ -66,7 +66,7 @@ export async function submitAuctionForReview(actor: AuthenticatedUser, auctionId
   if (organizationId !== undefined && auction.clientOrganizationId !== organizationId) {
     throw new AuctionReviewError("You cannot submit another organization’s auction.");
   }
-  await transition(auctionId, "DRAFT", "SUBMITTED", actor, "AUCTION_SUBMITTED_FOR_REVIEW", { auctionNumber: auction.auctionNumber });
+  await transition(auctionId, "DRAFT", "SUBMITTED", actor, "AUCTION_SUBMITTED_FOR_REVIEW", { auctionNumber: auction.auctionNumber }, auction.updatedAt);
 }
 
 export async function startAuctionReview(actor: AuthenticatedUser, auctionId: string) {
@@ -77,7 +77,7 @@ export async function startAuctionReview(actor: AuthenticatedUser, auctionId: st
 export async function approveAuction(actor: AuthenticatedUser, auctionId: string) {
   assertReviewer(actor);
   const auction = await validateAuctionCompleteness(auctionId);
-  await transition(auctionId, "UNDER_REVIEW", "APPROVED", actor, "AUCTION_APPROVED", { auctionNumber: auction.auctionNumber });
+  await transition(auctionId, "UNDER_REVIEW", "APPROVED", actor, "AUCTION_APPROVED", { auctionNumber: auction.auctionNumber }, auction.updatedAt);
 }
 
 export async function rejectAuction(actor: AuthenticatedUser, auctionId: string, reason: string) {
@@ -89,9 +89,11 @@ export async function rejectAuction(actor: AuthenticatedUser, auctionId: string,
 }
 
 export async function returnRejectedAuctionToDraft(actor: AuthenticatedUser, auctionId: string) {
-  const organizationId = await clientOrganizationId(actor);
+  const isAdmin = actor.role === "ADMIN" || actor.role === "SUPER_ADMIN";
+  if (actor.mustChangePassword || !roleHasPermission(actor.role, "AUCTIONS:UPDATE")) throw new AuctionReviewError("You cannot reopen this auction.");
+  const organizationId = isAdmin ? undefined : await clientOrganizationId(actor);
   const auction = await prisma.auction.findUnique({ where: { id: auctionId }, select: { clientOrganizationId: true } });
-  if (!auction || auction.clientOrganizationId !== organizationId) throw new AuctionReviewError("You cannot edit another organization’s auction.");
+  if (!auction || (organizationId !== undefined && auction.clientOrganizationId !== organizationId)) throw new AuctionReviewError("You cannot edit another organization’s auction.");
   await transition(auctionId, "REJECTED", "DRAFT", actor, "AUCTION_REOPENED_FOR_CORRECTION");
 }
 

@@ -5,7 +5,9 @@ import { useActionState, useMemo, useState } from "react";
 
 import {
   createDraftAction,
+  createEventAction,
   updateDraftAction,
+  updateEventAction,
   type DraftActionState,
 } from "@/app/auctions/actions";
 
@@ -105,6 +107,8 @@ export function DraftAuctionForm({
   initial,
   portal = "client",
 }: DraftAuctionFormProps) {
+  const eventOnly = portal === "admin";
+  const [clientChoice, setClientChoice] = useState(initial?.clientOrganizationId ?? (eventOnly && !clientOrganizations?.length ? "new-client" : ""));
   const [scheduledStartAt, setScheduledStartAt] = useState(initial?.scheduledStartAt ?? "");
   const [scheduledEndAt, setScheduledEndAt] = useState(initial?.scheduledEndAt ?? "");
   const [timezone, setTimezone] = useState(initial?.timezone || DEFAULT_AUCTION_TIME_ZONE);
@@ -125,17 +129,17 @@ export function DraftAuctionForm({
   const updateAction = useMemo(
     () =>
       initial
-        ? updateDraftAction.bind(
+        ? (eventOnly ? updateEventAction : updateDraftAction).bind(
             null,
             initial.id,
           )
         : undefined,
-    [initial],
+    [initial, eventOnly],
   );
 
   const [state, action, pending] =
     useActionState(
-      updateAction ?? createDraftAction,
+      updateAction ?? (eventOnly ? createEventAction : createDraftAction),
       initialState,
     );
 
@@ -242,11 +246,11 @@ export function DraftAuctionForm({
         </Alert>
       ) : null}
 
-      <input
+      {!eventOnly && <input
         name="itemsPayload"
         type="hidden"
         value={JSON.stringify(payloadLots)}
-      />
+      />}
 
       <input
         name="type"
@@ -262,7 +266,7 @@ export function DraftAuctionForm({
         />
       ) : null}
 
-      {auctionType !== "RANK" ? (
+      {!eventOnly && (auctionType !== "RANK" ? (
         <input
           name="bidStepAmount"
           type="hidden"
@@ -276,7 +280,7 @@ export function DraftAuctionForm({
           type="hidden"
           value=""
         />
-      )}
+      ))}
 
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -284,12 +288,12 @@ export function DraftAuctionForm({
             <p className="text-sm text-[var(--color-text-muted)]">
               {isEditing
                 ? "Auction draft editor"
-                : "Create Auction"}
+                : eventOnly ? "Event details" : "Create Auction"}
             </p>
 
             <h1 className="mt-1 text-2xl font-semibold">
               {initial?.title ??
-                "Create New Auction"}
+                (eventOnly ? "Add event" : "Create New Auction")}
             </h1>
 
             <p className="mt-2 text-sm text-[var(--color-text-muted)]">
@@ -367,16 +371,15 @@ export function DraftAuctionForm({
             label="Client organization"
           >
             <Select
-              defaultValue={
-                initial?.clientOrganizationId ??
-                ""
-              }
+              value={clientChoice}
+              onChange={(event) => setClientChoice(event.target.value)}
               name="clientOrganizationId"
               required
             >
               <option value="">
                 Select client organization
               </option>
+              {eventOnly && !isEditing && <option value="new-client">Add a new client organization</option>}
 
               {clientOrganizations.map(
                 (organization) => (
@@ -391,6 +394,10 @@ export function DraftAuctionForm({
             </Select>
           </Field>
         ) : null}
+
+        {eventOnly && !isEditing && clientChoice === "new-client" && <Field label="New client organization name">
+          <Input name="newClientOrganizationName" maxLength={150} required />
+        </Field>}
 
         {initial && !clientOrganizations ? (
           <ReadOnlyField
@@ -540,7 +547,7 @@ export function DraftAuctionForm({
 
       {/* LOTS */}
 
-      <Card className="space-y-4">
+      {!eventOnly && <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">
@@ -816,7 +823,7 @@ export function DraftAuctionForm({
             </Card>
           ))}
         </div>
-      </Card>
+      </Card>}
 
       {/* PRICING */}
 
@@ -824,10 +831,10 @@ export function DraftAuctionForm({
         <SectionTitle
           title={
             isForward
-              ? "5. Forward Auction Pricing"
+              ? `${eventOnly ? "4" : "5"}. Forward Auction Pricing`
               : isReverse
-                ? "5. Reverse Auction Pricing"
-                : "5. Rank Auction Settings"
+                ? `${eventOnly ? "4" : "5"}. Reverse Auction Pricing`
+                : `${eventOnly ? "4" : "5"}. Rank Auction Settings`
           }
           description={
             isForward
@@ -837,6 +844,9 @@ export function DraftAuctionForm({
                 : "Vendors are ranked according to the bidding result."
           }
         />
+        {eventOnly && !isRank && <Field error={fieldError("bidStepAmount")} label={isForward ? "Default bid increment" : "Default bid decrement"}>
+          <Input name="bidStepAmount" required type="number" min="0.01" step="0.01" defaultValue={initial?.bidStepAmount ?? ""} />
+        </Field>}
 
         {isForward ? (
           <>
@@ -1058,7 +1068,7 @@ export function DraftAuctionForm({
         >
           {pending
             ? "Saving draft..."
-            : "Save Draft"}
+            : eventOnly && !isEditing ? "Save and add sub-events" : "Save Draft"}
         </Button>
       </div>
     </form>

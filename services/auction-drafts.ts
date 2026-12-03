@@ -10,6 +10,7 @@ import {
 import { roleHasPermission } from "../lib/permissions.ts";
 import { prisma } from "../lib/prisma.ts";
 import type { AuthenticatedUser } from "../types/auth.ts";
+import { lockAuction } from "./auction-live-state.ts";
 
 export type DraftAuctionItemInput = {
   description?: string;
@@ -314,6 +315,7 @@ export function validateDraftAuctionInput(
 
 export function validateDraftAuctionForm(
   values: Record<string, string | undefined>,
+  eventOnly = false,
 ): DraftValidationResult {
   const base = validateDraftAuctionInput({
     ...values,
@@ -325,13 +327,24 @@ export function validateDraftAuctionForm(
   if (!base.success) {
     return base;
   }
+  if (eventOnly) return { success: true, data: { ...base.data, items: [] } };
 
+  const lots = validateDraftLots(values.itemsPayload, base.data.type, base.data.bidStepAmount);
+  if (!lots.success) return lots;
+  return {
+    success: true,
+    data: { ...base.data, bidStepAmount: lots.data[0]?.bidStepAmount ?? base.data.bidStepAmount, items: lots.data },
+  };
+}
+
+export function validateDraftLots(payload: string | undefined, type: DraftAuctionInput["type"], defaultBidStep?: number):
+  { data: DraftAuctionItemInput[]; success: true } | { errors: Record<string, string>; success: false } {
   const errors: Record<string, string> = {};
 
   let rawItems: unknown;
 
   try {
-    rawItems = JSON.parse(values.itemsPayload ?? "[]");
+    rawItems = JSON.parse(payload ?? "[]");
   } catch {
     errors.items = "Lot information is invalid.";
   }
@@ -455,13 +468,13 @@ export function validateDraftAuctionForm(
     ...item,
     bidStepAmount:
       item.bidStepAmount ??
-      (base.data.type !== "RANK"
-        ? base.data.bidStepAmount
+      (type !== "RANK"
+        ? defaultBidStep
         : undefined),
   }));
 
   if (
-    base.data.type !== "RANK" &&
+    type !== "RANK" &&
     normalizedItems.some(
       (item) =>
         item.bidStepAmount === undefined ||
@@ -479,18 +492,7 @@ export function validateDraftAuctionForm(
     };
   }
 
-  const firstItemBidStep =
-    normalizedItems[0]?.bidStepAmount;
-
-  return {
-    success: true,
-    data: {
-      ...base.data,
-      bidStepAmount:
-        firstItemBidStep ?? base.data.bidStepAmount,
-      items: normalizedItems,
-    },
-  };
+  return { success: true, data: normalizedItems };
 }
 
 async function resolveClientOrganization(
@@ -671,6 +673,7 @@ function auctionNumber() {
 export async function createDraftAuction(
   actor: AuthenticatedUser,
   input: DraftAuctionInput,
+  options: { newClientOrganizationName?: string } = {},
 ) {
   if (
     !roleHasPermission(actor.role, "AUCTIONS:CREATE") ||
@@ -683,15 +686,35 @@ export async function createDraftAuction(
     );
   }
 
-  const clientOrganizationId =
-    await resolveClientOrganization(
-      actor,
-      input.clientOrganizationId,
-    );
+  const newClientName = options.newClientOrganizationName?.trim();
+  if (options.newClientOrganizationName !== undefined && (!newClientName || newClientName.length > 150)) {
+    throw new AuctionDraftError("Enter a client organization name of up to 150 characters.");
+  }
+  if (newClientName && (actor.role === "CLIENT" || !roleHasPermission(actor.role, "CLIENTS:CREATE"))) {
+    throw new AuctionDraftError("You are not allowed to add client organizations.");
+  }
+  const selectedClientId = newClientName ? undefined : await resolveClientOrganization(actor, input.clientOrganizationId);
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await prisma.$transaction(async (tx) => {
+        let clientOrganizationId = selectedClientId;
+        if (newClientName) {
+          await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`event-client:${newClientName.toLowerCase()}`}, 0))`;
+          const existing = await tx.organization.findFirst({
+            where: { type: "CLIENT", legalName: { equals: newClientName, mode: "insensitive" } }, select: { id: true },
+          });
+          if (existing) throw new AuctionDraftError("This client organization already exists. Refresh and select the existing organization.");
+          const organization = await tx.organization.create({
+            data: { type: "CLIENT", legalName: newClientName, isActive: true }, select: { id: true },
+          });
+          clientOrganizationId = organization.id;
+          await tx.auditLog.create({ data: {
+            actorUserId: actor.id, action: "CLIENT_ORGANIZATION_CREATED", entityType: "ORGANIZATION", entityId: organization.id,
+            newValue: { legalName: newClientName },
+          } });
+        }
+        if (!clientOrganizationId) throw new AuctionDraftError("Select a client organization.");
         const created = await tx.auction.create({
           data: {
             auctionNumber: auctionNumber(),
@@ -747,24 +770,7 @@ export async function createDraftAuction(
             createdById: actor.id,
 
             items: {
-              create: input.items.map((item) => ({
-                lotNumber: item.lotNumber,
-                name: item.name,
-                description: item.description,
-                quantity: item.quantity,
-                unit: item.unit,
-                startingPrice:
-                  item.startingPrice,
-                currency: input.currency,
-                bidStepAmount:
-                  item.bidStepAmount,
-                gstApplicable:
-                  item.gstApplicable ?? false,
-                gstRate:
-                  item.gstApplicable
-                    ? item.gstRate
-                    : null,
-              })),
+              create: input.items.map((item) => draftLotData(item, input.currency)),
             },
           },
 
@@ -815,6 +821,7 @@ export async function updateDraftAuction(
   actor: AuthenticatedUser,
   auctionId: string,
   input: DraftAuctionInput,
+  options: { preserveItems?: boolean } = {},
 ) {
   if (
     !roleHasPermission(actor.role, "AUCTIONS:UPDATE") ||
@@ -936,33 +943,19 @@ export async function updateDraftAuction(
       );
     }
 
-    await tx.auctionItem.deleteMany({
-      where: {
-        auctionId,
-      },
-    });
+    if (options.preserveItems) {
+      await tx.auctionItem.updateMany({
+        where: { auctionId, OR: [{ currency: null }, { currency: { not: input.currency } }] }, data: { currency: input.currency },
+      });
+    } else {
+      await tx.auctionItem.deleteMany({ where: { auctionId } });
 
-    await tx.auctionItem.createMany({
-      data: input.items.map((item) => ({
-        auctionId,
-        lotNumber: item.lotNumber,
-        name: item.name,
-        description: item.description,
-        quantity: item.quantity,
-        unit: item.unit,
-        startingPrice:
-          item.startingPrice,
-        currency: input.currency,
-        bidStepAmount:
-          item.bidStepAmount,
-        gstApplicable:
-          item.gstApplicable ?? false,
-        gstRate:
-          item.gstApplicable
-            ? item.gstRate
-            : null,
-      })),
-    });
+      await tx.auctionItem.createMany({
+        data: input.items.map((item) => ({
+          auctionId, ...draftLotData(item, input.currency),
+        })),
+      });
+    }
 
     await tx.auditLog.create({
       data: {
@@ -973,8 +966,7 @@ export async function updateDraftAuction(
         newValue: {
           auctionNumber:
             existing.auctionNumber,
-          itemCount:
-            input.items.length,
+          itemCount: options.preserveItems ? await tx.auctionItem.count({ where: { auctionId } }) : input.items.length,
         },
       },
     });
@@ -984,5 +976,73 @@ export async function updateDraftAuction(
       auctionNumber:
         existing.auctionNumber,
     };
+  });
+}
+
+function draftLotData(item: DraftAuctionItemInput, currency: string) {
+  return {
+    lotNumber: item.lotNumber,
+    name: item.name,
+    description: item.description ?? null,
+    quantity: item.quantity,
+    unit: item.unit,
+    startingPrice: item.startingPrice ?? null,
+    currency,
+    bidStepAmount: item.bidStepAmount ?? null,
+    gstApplicable: item.gstApplicable ?? false,
+    gstRate: item.gstApplicable ? item.gstRate ?? null : null,
+  };
+}
+
+export async function changeDraftSubEvent(actor: AuthenticatedUser, auctionId: string, change: {
+  updatedAt: string;
+  lotId?: string;
+  item?: Record<string, string>;
+}) {
+  if ((actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN") || actor.mustChangePassword || !roleHasPermission(actor.role, "AUCTIONS:UPDATE")) {
+    throw new AuctionDraftError("Admin access is required to edit sub-events.");
+  }
+  return prisma.$transaction(async (tx) => {
+    await lockAuction(tx, auctionId);
+    const auction = await tx.auction.findUnique({
+      where: { id: auctionId }, select: { status: true, type: true, currency: true, bidStepAmount: true, updatedAt: true },
+    });
+    if (auction?.status !== "DRAFT") throw new AuctionDraftError("Sub-events can only be changed in a draft event.");
+    if (auction.updatedAt.toISOString() !== change.updatedAt) throw new AuctionDraftError("This event was changed elsewhere. Refresh before saving.");
+    const existing = change.lotId ? await tx.auctionItem.findFirst({
+      where: { id: change.lotId, auctionId },
+      select: { id: true, lotNumber: true, _count: { select: { documents: true, media: true, bids: true, results: true, proxyBidLimits: true, bidPermissions: true } } },
+    }) : null;
+    if (change.lotId && !existing) throw new AuctionDraftError("This sub-event does not belong to the event.");
+
+    let action: string;
+    let lotNumber: string;
+    if (change.item) {
+      const gstApplicable = change.item.gstApplicable === "on";
+      const result = validateDraftLots(JSON.stringify([{
+        ...change.item, gstApplicable, gstRate: gstApplicable ? change.item.gstRate : "",
+        bidStepAmount: auction.type === "RANK" ? "" : change.item.bidStepAmount,
+      }]), auction.type, auction.bidStepAmount?.toNumber());
+      if (!result.success) throw new AuctionDraftError(Object.values(result.errors).join(" "));
+      const item = result.data[0];
+      const duplicate = await tx.auctionItem.findFirst({ where: { auctionId, lotNumber: item.lotNumber, id: { not: existing?.id } }, select: { id: true } });
+      if (duplicate) throw new AuctionDraftError("This lot number is already in use in the event.");
+      const data = draftLotData({
+        ...item, bidStepAmount: auction.type !== "RANK" && change.item.bidStepAmount?.trim() ? item.bidStepAmount : undefined,
+      }, auction.currency);
+      if (existing) await tx.auctionItem.update({ where: { id: existing.id }, data });
+      else await tx.auctionItem.create({ data: { auctionId, ...data } });
+      lotNumber = item.lotNumber;
+      action = existing ? "SUB_EVENT_UPDATED" : "SUB_EVENT_ADDED";
+    } else {
+      if (!existing) throw new AuctionDraftError("Select a sub-event to remove.");
+      if (Object.values(existing._count).some(Boolean)) throw new AuctionDraftError("This lot has linked files or bidding records. Review those records before removing it.");
+      await tx.auctionItem.delete({ where: { id: existing.id } });
+      lotNumber = existing.lotNumber;
+      action = "SUB_EVENT_REMOVED";
+    }
+
+    await tx.auction.update({ where: { id: auctionId }, data: { updatedById: actor.id } });
+    await tx.auditLog.create({ data: { actorUserId: actor.id, action, entityType: "AUCTION", entityId: auctionId, newValue: { lotNumber } } });
   });
 }

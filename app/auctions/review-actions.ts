@@ -63,11 +63,11 @@ export async function reopenAuctionAction(
   void _state;
   void _formData;
 
+  let destination: string;
   try {
-    await returnRejectedAuctionToDraft(
-      await actorOrError(),
-      auctionId,
-    );
+    const actor = await actorOrError();
+    await returnRejectedAuctionToDraft(actor, auctionId);
+    destination = actor.role === "CLIENT" ? `/client/auctions/${auctionId}/edit` : `/admin/auctions/${auctionId}/sub-events`;
   } catch (error) {
     return {
       error:
@@ -76,7 +76,7 @@ export async function reopenAuctionAction(
           : "Unable to reopen this auction.",
     };
   }
-  redirect(`/client/auctions/${auctionId}/edit`);
+  redirect(destination);
 }
 
 export async function startReviewAction(

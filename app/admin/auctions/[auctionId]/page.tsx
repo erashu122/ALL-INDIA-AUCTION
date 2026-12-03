@@ -38,6 +38,7 @@ export default async function AdminAuctionDetailsPage({
   return (
     <div className="space-y-6">
       <nav className="mx-auto flex max-w-5xl flex-wrap gap-4 text-sm font-medium text-teal-800" aria-label="Auction operations">
+        <Link className="hover:underline" href={`/admin/auctions/${auctionId}/sub-events`}>{auction.status === "DRAFT" ? "Add or edit sub-events" : "View sub-events"}</Link>
         {auction.type !== "RANK" && ["PUBLISHED", "UPCOMING", "LIVE", "EXTENDED", "CLOSED", "RESULT_DECLARED", "COMPLETED"].includes(auction.status) && (
           <Link className="hover:underline" href={`/admin/live/${auctionId}`}>Live control room</Link>
         )}
@@ -46,6 +47,13 @@ export default async function AdminAuctionDetailsPage({
         <Link className="hover:underline" href={`/admin/reports?auction=${auctionId}`}>Auction reports</Link>
         <Link className="hover:underline" href={`/admin/payments?auction=${auctionId}`}>EMD records</Link>
       </nav>
+      {auction.status === "APPROVED" && auction.type !== "RANK" && (
+        <Card className="mx-auto max-w-5xl space-y-2">
+          <h2 className="font-semibold">Approved event</h2>
+          <p className="text-sm text-[var(--color-text-muted)]">{auction.participationType === "RESTRICTED" ? "Grant bid access to the selected vendors, then publish the event." : "Publish the event when ready. You can grant bid access to vendors here."}</p>
+          <Link className="inline-block text-sm font-medium text-[var(--color-brand-text)] hover:underline" href={`/admin/auctions/${auctionId}/bid-permissions`}>Manage vendor permissions</Link>
+        </Card>
+      )}
       <AuctionDraftDetail auction={auction} files={files} history={decision?.history} portal="admin" rejectionReason={decision?.rejectionReason} />
       {(canDeclare || results.length > 0) && (
         <section className="mx-auto max-w-5xl">

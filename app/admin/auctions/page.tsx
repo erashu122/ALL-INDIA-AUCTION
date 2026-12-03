@@ -80,7 +80,7 @@ export default async function AdminAuctionsPage() {
         </div>
 
         <Link href="/admin/auctions/create">
-          <Button>Create Auction</Button>
+          <Button>Add Event</Button>
         </Link>
       </div>
 
@@ -158,7 +158,7 @@ export default async function AdminAuctionsPage() {
 
               <div className="mt-5">
                 <Link href="/admin/auctions/create">
-                  <Button>Create First Auction</Button>
+                <Button>Add First Event</Button>
                 </Link>
               </div>
             </div>

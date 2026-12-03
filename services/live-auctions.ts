@@ -64,20 +64,23 @@ function bidOrder(type: "FORWARD" | "REVERSE"): Prisma.BidOrderByWithRelationInp
 
 export async function listVendorLiveAuctions(actor: AuthenticatedUser) {
   const organizationId = await vendorId(actor);
-  const now = new Date();
   return prisma.auction.findMany({
-    where: {
-      ...eligibleForAuction(organizationId),
-      items: { some: lotAccess(organizationId) },
-      status: { in: [...liveStatuses] },
-      type: { in: [...priceTypes] },
-      scheduledStartAt: { lte: now },
-      scheduledEndAt: { gt: now },
-    },
+    where: vendorLiveAuctionFilter(organizationId, new Date()),
     select: { id: true, auctionNumber: true, title: true, type: true, scheduledEndAt: true, timezone: true },
     orderBy: { scheduledEndAt: "asc" },
     take: 100,
   });
+}
+
+export function vendorLiveAuctionFilter(organizationId: string, now: Date): Prisma.AuctionWhereInput {
+  return {
+    ...eligibleForAuction(organizationId),
+    items: { some: { AND: [lotAccess(organizationId), { OR: [{ biddingEndsAt: null }, { biddingEndsAt: { gt: now } }] }] } },
+    status: { in: [...liveStatuses] },
+    type: { in: [...priceTypes] },
+    scheduledStartAt: { lte: now },
+    scheduledEndAt: { gt: now },
+  };
 }
 
 export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: string) {

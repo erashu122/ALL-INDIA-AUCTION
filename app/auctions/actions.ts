@@ -41,6 +41,15 @@ export async function createDraftAction(
   _state: DraftActionState,
   formData: FormData,
 ): Promise<DraftActionState> {
+  return createDraft(formData, false);
+}
+
+export async function createEventAction(_state: DraftActionState, formData: FormData): Promise<DraftActionState> {
+  return createDraft(formData, true);
+}
+
+async function createDraft(formData: FormData, eventOnly: boolean,
+): Promise<DraftActionState> {
   const actor = await getAuthenticatedUser();
 
   if (!actor) {
@@ -48,9 +57,12 @@ export async function createDraftAction(
       error: "Sign in is required to create an auction.",
     };
   }
+  if (eventOnly && (actor.mustChangePassword || (actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN"))) {
+    return { error: "Admin access is required to create events." };
+  }
 
   const values = getFormValues(formData);
-  const validated = validateDraftAuctionForm(values);
+  const validated = validateDraftAuctionForm(values, eventOnly);
 
   if (!validated.success) {
     return {
@@ -61,7 +73,10 @@ export async function createDraftAction(
   let auction: Awaited<ReturnType<typeof createDraftAuction>>;
 
   try {
-    auction = await createDraftAuction(actor, validated.data);
+    auction = await createDraftAuction(actor, validated.data, {
+      newClientOrganizationName: eventOnly && values.clientOrganizationId === "new-client"
+        ? values.newClientOrganizationName ?? "" : undefined,
+    });
   } catch (error) {
     console.error("Create auction draft failed:", error);
 
@@ -84,13 +99,22 @@ export async function createDraftAction(
     redirect(`/client/auctions/${auction.id}`);
   }
 
-  redirect(`/admin/auctions/${auction.id}`);
+  redirect(`/admin/auctions/${auction.id}${eventOnly ? "/sub-events" : ""}`);
 }
 
 export async function updateDraftAction(
   auctionId: string,
   _state: DraftActionState,
   formData: FormData,
+): Promise<DraftActionState> {
+  return updateDraft(auctionId, formData, false);
+}
+
+export async function updateEventAction(auctionId: string, _state: DraftActionState, formData: FormData): Promise<DraftActionState> {
+  return updateDraft(auctionId, formData, true);
+}
+
+async function updateDraft(auctionId: string, formData: FormData, eventOnly: boolean,
 ): Promise<DraftActionState> {
   const actor = await getAuthenticatedUser();
 
@@ -99,9 +123,12 @@ export async function updateDraftAction(
       error: "Sign in is required to update an auction.",
     };
   }
+  if (eventOnly && (actor.mustChangePassword || (actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN"))) {
+    return { error: "Admin access is required to edit events." };
+  }
 
   const values = getFormValues(formData);
-  const validated = validateDraftAuctionForm(values);
+  const validated = validateDraftAuctionForm(values, eventOnly);
 
   if (!validated.success) {
     return {
@@ -116,6 +143,7 @@ export async function updateDraftAction(
       actor,
       auctionId,
       validated.data,
+      { preserveItems: eventOnly },
     );
   } catch (error) {
     console.error("Update auction draft failed:", error);

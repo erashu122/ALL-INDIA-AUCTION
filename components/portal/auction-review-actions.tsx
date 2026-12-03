@@ -35,7 +35,7 @@ export function AuctionReviewActions({
           ? startReviewAction.bind(null, auctionId)
           : status === "UNDER_REVIEW"
             ? approveAuctionAction.bind(null, auctionId)
-            : publishAuctionAction.bind(null, auctionId);
+            : status === "REJECTED" ? reopenAuctionAction.bind(null, auctionId) : publishAuctionAction.bind(null, auctionId);
 
   const [state, formAction, pending] = useActionState(
     action,
@@ -52,7 +52,7 @@ export function AuctionReviewActions({
       (status === "DRAFT" ||
         status === "SUBMITTED" ||
         status === "UNDER_REVIEW" ||
-        status === "APPROVED"));
+        status === "APPROVED" || status === "REJECTED"));
 
   if (!canAct) {
     return null;
@@ -75,8 +75,8 @@ export function AuctionReviewActions({
               : status === "SUBMITTED"
                 ? "Start review"
                 : status === "UNDER_REVIEW"
-                  ? "Approve auction"
-                  : "Publish auction"}
+                  ? "Approve event"
+                  : status === "REJECTED" ? "Reopen event draft" : "Publish event"}
         </Button>
       </form>
 

@@ -1,6 +1,7 @@
 import { PortalDashboard } from "@/components/portal";
 import { requirePortalAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { vendorLiveAuctionFilter } from "@/services/live-auctions";
 
 export default async function VendorPage() {
   const user = await requirePortalAccess("vendor");
@@ -68,20 +69,7 @@ export default async function VendorPage() {
             },
           }),
           prisma.auction.count({
-            where: {
-              status: { in: ["LIVE", "EXTENDED"] },
-              scheduledEndAt: { gte: now },
-              OR: [
-                { visibility: "PUBLIC" },
-                {
-                  participations: {
-                    some: {
-                      vendorOrganizationId,
-                    },
-                  },
-                },
-              ],
-            },
+            where: vendorLiveAuctionFilter(vendorOrganizationId, now),
           }),
           prisma.bid.count({
             where: {

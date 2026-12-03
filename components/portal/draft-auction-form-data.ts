@@ -8,6 +8,7 @@ type AuthorizedDraft = NonNullable<
 
 export function toDraftFormData(
   auction: AuthorizedDraft,
+  inheritBidStep = true,
 ): DraftFormData {
   return {
     id: auction.id,
@@ -83,7 +84,7 @@ export function toDraftFormData(
 
       bidStepAmount:
         item.bidStepAmount?.toString() ??
-        (auction.type === "RANK" ? undefined : auction.bidStepAmount?.toString()),
+        (inheritBidStep && auction.type !== "RANK" ? auction.bidStepAmount?.toString() : undefined),
 
       gstApplicable:
         item.gstApplicable,
