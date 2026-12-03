@@ -45,17 +45,29 @@ test("forward ceilings and reverse floors respond to bids without exposing priva
       const opening = await getVendorBidRoom(competitor, auctionId);
       assert.equal(opening?.lots[0].proxyLimit, null);
       assert.equal(opening?.lots[0].leadingBid, "100.00");
+      assert.equal(opening?.lots[0].myLastBid, null);
+      assert.equal(opening?.lots[0].myRank, null);
 
       await placeLiveBid(competitor, auctionId, lot.id, type === "FORWARD" ? "110" : "90");
       const response = await getVendorBidRoom(vendorAccount, auctionId);
       assert.equal(response?.lots[0].proxyLimit, `${limit}.00`);
       assert.equal(response?.lots[0].leading, true);
       assert.equal(response?.lots[0].leadingBid, type === "FORWARD" ? "120.00" : "80.00");
+      assert.equal(response?.lots[0].myLastBid, response?.lots[0].leadingBid);
+      assert.equal(response?.lots[0].myRank, 1);
+      const competingLot = (await getVendorBidRoom(competitor, auctionId))?.lots[0];
+      assert.equal(competingLot?.myLastBid, type === "FORWARD" ? "110.00" : "90.00");
+      assert.equal(competingLot?.myRank, 2);
       assert.equal(await prisma.bid.count({ where: { auctionId, isProxy: true } }), 2);
 
       await saveProxyBidLimit(vendorAccount, auctionId, lot.id, null);
       await placeLiveBid(competitor, auctionId, lot.id, type === "FORWARD" ? "130" : "70");
-      assert.equal((await getVendorBidRoom(competitor, auctionId))?.lots[0].leading, true);
+      const finalLot = (await getVendorBidRoom(competitor, auctionId))?.lots[0];
+      assert.equal(finalLot?.leading, true);
+      assert.equal(finalLot?.myRank, 1);
+      assert.equal(finalLot?.bidCount, 4);
+      assert.equal(finalLot?.quantity, "1");
+      assert.equal(finalLot?.unit, "unit");
       assert.equal(await prisma.bid.count({ where: { auctionId, isProxy: true } }), 2);
     }
   } finally {

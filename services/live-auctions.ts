@@ -49,6 +49,43 @@ function bidOrder(type: "FORWARD" | "REVERSE"): Prisma.BidOrderByWithRelationInp
   return [{ amount: type === "FORWARD" ? "desc" : "asc" }, { sequenceNumber: "asc" }];
 }
 
+type BidRoomLotStanding = {
+  lotId: string;
+  bidCount: number;
+  leadingBid: Prisma.Decimal;
+  myLastBid: Prisma.Decimal | null;
+  myRank: number | null;
+};
+
+async function getBidRoomStandings(auctionId: string, lotIds: string[], organizationId: string, type: "FORWARD" | "REVERSE") {
+  const direction = type === "FORWARD" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+  const standings = await prisma.$queryRaw<BidRoomLotStanding[]>`
+    WITH bids AS (
+      SELECT "auctionItemId" AS "lotId", "vendorOrganizationId", amount, "sequenceNumber",
+        row_number() OVER (PARTITION BY "auctionItemId", "vendorOrganizationId"
+          ORDER BY amount ${direction}, "sequenceNumber") AS best,
+        row_number() OVER (PARTITION BY "auctionItemId", "vendorOrganizationId"
+          ORDER BY "sequenceNumber" DESC) AS latest
+      FROM "Bid"
+      WHERE "auctionId" = ${auctionId} AND "auctionItemId" IN (${Prisma.join(lotIds)})
+        AND status IN ('SUBMITTED', 'ACCEPTED') AND amount IS NOT NULL
+    ), standings AS (
+      SELECT "lotId", "vendorOrganizationId", amount,
+        row_number() OVER (PARTITION BY "lotId" ORDER BY amount ${direction}, "sequenceNumber")::int AS rank
+      FROM bids WHERE best = 1
+    ), totals AS (
+      SELECT "lotId", count(*)::int AS "bidCount",
+        max(amount) FILTER (WHERE "vendorOrganizationId" = ${organizationId} AND latest = 1) AS "myLastBid"
+      FROM bids GROUP BY "lotId"
+    )
+    SELECT totals.*, leader.amount AS "leadingBid", mine.rank AS "myRank"
+    FROM totals
+    JOIN standings AS leader ON leader."lotId" = totals."lotId" AND leader.rank = 1
+    LEFT JOIN standings AS mine ON mine."lotId" = totals."lotId" AND mine."vendorOrganizationId" = ${organizationId}
+  `;
+  return new Map(standings.map((standing) => [standing.lotId, standing]));
+}
+
 export async function listVendorLiveAuctions(actor: AuthenticatedUser) {
   const organizationId = await vendorId(actor);
   return prisma.auction.findMany({
@@ -85,54 +122,61 @@ export async function getVendorBidRoom(actor: AuthenticatedUser, auctionId: stri
     select: {
       id: true, auctionNumber: true, title: true, type: true, status: true, currency: true, timezone: true,
       scheduledStartAt: true, scheduledEndAt: true, bidStepAmount: true, startingPrice: true, minimumBidValue: true, maximumBidValue: true,
+      autoExtensionEnabled: true, extensionDurationMinutes: true, extensionTriggerMinutes: true, maximumExtensions: true,
       items: {
         where: accessibleLots,
         orderBy: { lotNumber: "asc" },
         select: {
-          id: true, lotNumber: true, name: true, startingPrice: true, bidStepAmount: true, biddingEndsAt: true,
-          _count: { select: { bids: { where: validBids } } },
+          id: true, lotNumber: true, name: true, quantity: true, unit: true, startingPrice: true, bidStepAmount: true, biddingEndsAt: true,
           proxyBidLimits: { where: { vendorOrganizationId: organizationId }, select: { amount: true } },
-          bids: {
-            where: validBids,
-            orderBy: bidOrder(type),
-            take: 1,
-            select: { amount: true, vendorOrganizationId: true },
-          },
         },
       },
     },
   });
   if (!auction || !auction.items.length) return null;
 
-  const notice = await prisma.auditLog.findFirst({
-    where: { entityId: auctionId, entityType: "AUCTION", action: { in: [...noticeActions] } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, action: true, createdAt: true, newValue: true },
-  });
+  const [notice, standings] = await Promise.all([
+    prisma.auditLog.findFirst({
+      where: { entityId: auctionId, entityType: "AUCTION", action: { in: [...noticeActions] } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true, action: true, createdAt: true, newValue: true },
+    }),
+    getBidRoomStandings(auctionId, auction.items.map(({ id }) => id), organizationId, type),
+  ]);
   const now = Date.now();
-  const { scheduledStartAt, scheduledEndAt, items, bidStepAmount, startingPrice, minimumBidValue, maximumBidValue, ...details } = auction;
+  const {
+    scheduledStartAt, scheduledEndAt, items, bidStepAmount, startingPrice, minimumBidValue, maximumBidValue,
+    autoExtensionEnabled, extensionDurationMinutes, extensionTriggerMinutes, maximumExtensions, ...details
+  } = auction;
+  const extensionWindow = extensionTriggerMinutes ?? extensionDurationMinutes;
   return {
     ...details,
     startsAt: scheduledStartAt.toISOString(),
     endsAt: scheduledEndAt.toISOString(),
     serverTime: now,
     notice: liveNotice(notice ?? undefined),
+    autoExtension: autoExtensionEnabled && extensionDurationMinutes && extensionWindow && maximumExtensions !== 0
+      ? { windowMinutes: extensionWindow, addMinutes: extensionDurationMinutes, maximumExtensions } : null,
     biddingOpen: liveStatuses.some((status) => status === auction.status)
       && now >= scheduledStartAt.getTime() && now < scheduledEndAt.getTime(),
-    lots: items.map(({ bids, proxyBidLimits, bidStepAmount: itemStep, startingPrice: itemPrice, biddingEndsAt, _count, ...item }) => {
+    lots: items.map(({ proxyBidLimits, bidStepAmount: itemStep, startingPrice: itemPrice, biddingEndsAt, quantity, ...item }) => {
       const step = itemStep ?? bidStepAmount;
       const openingPrice = itemPrice ?? startingPrice;
-      const leader = bids[0]?.amount;
+      const standing = standings.get(item.id);
+      const leader = standing?.leadingBid;
       const nextBid = nextBidAmount(type, leader, step, openingPrice);
       return {
         ...item,
+        quantity: quantity.toString(),
         endsAt: effectiveLotDeadline(biddingEndsAt, scheduledEndAt).toISOString(),
-        bidCount: _count.bids,
+        bidCount: standing?.bidCount ?? 0,
         leadingBid: leader?.toFixed(2) ?? null,
-        leading: bids[0]?.vendorOrganizationId === organizationId,
+        leading: standing?.myRank === 1,
+        myLastBid: standing?.myLastBid?.toFixed(2) ?? null,
+        myRank: standing?.myRank ?? null,
         startingPrice: openingPrice?.toFixed(2) ?? null,
         bidStep: step?.toFixed(2) ?? null,
-        proxyLimit: proxyBidLimits[0]?.amount.toFixed(2) ?? null,
+        proxyLimit: proxyBidLimits.at(0)?.amount.toFixed(2) ?? null,
         nextBid: nextBid?.gt(0) && (!minimumBidValue || nextBid.gte(minimumBidValue))
           && (!maximumBidValue || nextBid.lte(maximumBidValue)) ? nextBid.toFixed(2) : null,
       };
