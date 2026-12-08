@@ -2,11 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { prisma } from "../../lib/prisma.ts";
+import { attachmentDisposition } from "../../lib/storage/download-header.ts";
 import type { AuthenticatedUser } from "../../types/auth.ts";
 import { createDraftAuction, type DraftAuctionInput } from "../../services/auction-drafts.ts";
 import { AuctionFileError, deleteAuctionFile, readAuctionFile, updateAuctionFileAccess, uploadAuctionDocument, validateAuctionFile } from "../../services/auction-files.ts";
 
 function input(): DraftAuctionInput { const start = new Date(Date.now() + 3_600_000); return { title: "File fixture", category: "Test category", type: "FORWARD", currency: "INR", visibility: "PRIVATE", participationType: "RESTRICTED", scheduledStartAt: start, endAt: new Date(start.getTime() + 3_600_000), timezone: "Asia/Kolkata", bidStepAmount: 10, emdRequired: false, autoExtensionEnabled: false, items: [{ lotNumber: "1", name: "Fixture lot", quantity: 1, unit: "unit" }] }; }
+
+test("download headers preserve Unicode filenames without invalid header characters", () => {
+  const fileName = 'नीलामी (2026) "terms".pdf';
+  const headers = new Headers({ "Content-Disposition": attachmentDisposition(fileName) });
+  const disposition = headers.get("Content-Disposition")!;
+  assert.match(disposition, /^attachment; filename="[^"]+"; filename\*=UTF-8''/);
+  assert.equal(decodeURIComponent(disposition.split("UTF-8''")[1]), fileName);
+  assert.doesNotMatch(attachmentDisposition("a\r\nb.pdf"), /[\r\n]/);
+});
 
 test("auction files validate, enforce access, audit changes, and delete safely", async () => {
   const users = await prisma.user.findMany({ where: { email: { in: ["client@example.test", "vendor@example.test"] } }, select: { id: true, name: true, email: true, role: true } }); const client = users.find((user) => user.email === "client@example.test"); const vendor = users.find((user) => user.email === "vendor@example.test"); assert.ok(client && vendor);

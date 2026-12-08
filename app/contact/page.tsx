@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Card } from "@/components/ui";
+import { getPublicSupportContact } from "@/lib/support-contact";
 
-export default function ContactPage() {
-  const email = process.env.SUPPORT_EMAIL?.trim();
+export const dynamic = "force-dynamic";
+
+export default async function ContactPage() {
+  const { email, phone } = await getPublicSupportContact();
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-12">
       <h1 className="text-3xl font-semibold">Contact and account help</h1>
@@ -17,6 +20,7 @@ export default function ContactPage() {
           <p className="text-sm text-slate-600">Use your registered email to reset your password.</p>
           <Link className="block font-medium text-teal-800 hover:underline" href="/forgot-password">Reset password</Link>
           {email && <a className="block font-medium text-teal-800 hover:underline" href={`mailto:${email}`}>{email}</a>}
+          {phone && <a className="block font-medium text-teal-800 hover:underline" href={`tel:${phone.replace(/[^+\d]/g, "")}`}>{phone}</a>}
         </Card>
       </div>
     </main>

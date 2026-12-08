@@ -13,8 +13,10 @@ import {
 } from "@/components/ui";
 import type { PortalKind } from "@/config/portals";
 import { formatAuctionTime } from "@/lib/auction-schedule";
+import { activeClientOrganization } from "@/lib/client-organization";
 import { prisma } from "@/lib/prisma";
 import type { AuthenticatedUser } from "@/types/auth";
+import { getVendorDiscoverableAuctions, VendorParticipationError } from "@/services/vendor-participation";
 
 type DashboardProps = {
   portal: Exclude<PortalKind, "support">;
@@ -52,7 +54,7 @@ const dashboardContent = {
       "Live Auctions",
       "Completed Auctions",
     ],
-    table: ["Auction", "Status", "Schedule", "Owner"],
+    table: ["Auction", "Client", "Status", "Schedule"],
     sideTitle: "Pending actions",
     sideDescription:
       "Approvals and preparation tasks will appear here when an auction needs attention.",
@@ -117,6 +119,38 @@ function formatStatus(status: string) {
     .join(" ");
 }
 
+const recentAuctionSelect = {
+  id: true,
+  auctionNumber: true,
+  title: true,
+  status: true,
+  scheduledStartAt: true,
+  scheduledEndAt: true,
+  timezone: true,
+  clientOrganization: { select: { displayName: true, legalName: true } },
+} as const;
+
+async function getClientDashboardData(userId: string) {
+  const where = { clientOrganization: activeClientOrganization(userId) };
+  const now = new Date();
+  const [total, drafts, upcoming, live, completed, recentAuctions] = await Promise.all([
+    prisma.auction.count({ where }),
+    prisma.auction.count({ where: { ...where, status: { in: ["DRAFT", "REJECTED"] } } }),
+    prisma.auction.count({ where: { ...where, status: { in: ["PUBLISHED", "UPCOMING"] }, scheduledStartAt: { gt: now } } }),
+    prisma.auction.count({ where: { ...where, status: { in: ["LIVE", "EXTENDED"] }, scheduledEndAt: { gt: now } } }),
+    prisma.auction.count({ where: { ...where, status: { in: ["CLOSED", "RESULT_DECLARED", "COMPLETED"] } } }),
+    prisma.auction.findMany({ where, select: recentAuctionSelect, take: 8, orderBy: [{ updatedAt: "desc" }, { id: "desc" }] }),
+  ]);
+  const metrics: DashboardMetric[] = [
+    { label: "Total Auctions", value: String(total), description: "Auctions for your client organizations", href: "/client/auctions" },
+    { label: "Drafts", value: String(drafts), description: "Drafts and auctions returned for changes", href: "/client/drafts" },
+    { label: "Upcoming Auctions", value: String(upcoming), description: "Published auctions scheduled to start" },
+    { label: "Live Auctions", value: String(live), description: "Auctions currently open for bidding" },
+    { label: "Completed Auctions", value: String(completed), description: "Closed auctions and declared results", href: "/client/results" },
+  ];
+  return { metrics, recentAuctions };
+}
+
 async function getAdminDashboardData() {
   const [
     totalClients,
@@ -178,21 +212,7 @@ async function getAdminDashboardData() {
       orderBy: {
         createdAt: "desc",
       },
-      select: {
-        id: true,
-        auctionNumber: true,
-        title: true,
-        status: true,
-        scheduledStartAt: true,
-        scheduledEndAt: true,
-        timezone: true,
-        clientOrganization: {
-          select: {
-            displayName: true,
-            legalName: true,
-          },
-        },
-      },
+      select: recentAuctionSelect,
     }),
   ]);
 
@@ -280,7 +300,13 @@ export async function PortalDashboard({
   const content = dashboardContent[portal];
   const isAdmin = portal === "admin";
 
-  const adminData = isAdmin ? await getAdminDashboardData() : null;
+  const workspaceData = isAdmin ? await getAdminDashboardData()
+    : portal === "client" ? await getClientDashboardData(user.id) : null;
+  const vendorAuctions = portal === "vendor" && vendorDashboardData
+    ? (await getVendorDiscoverableAuctions(user).catch((error: unknown) => {
+      if (error instanceof VendorParticipationError) return [];
+      throw error;
+    })).slice(0, 8) : [];
   const vendorCounts = portal === "vendor" ? vendorDashboardData : null;
   const vendorMetrics = vendorCounts
     ? [
@@ -316,7 +342,7 @@ export async function PortalDashboard({
         },
       ]
     : null;
-  const metrics = adminData?.metrics ?? vendorMetrics;
+  const metrics = workspaceData?.metrics ?? vendorMetrics;
 
   const quickActions = isAdmin ? adminQuickActions : [];
 
@@ -358,7 +384,7 @@ export async function PortalDashboard({
                 </p>
 
                 <p className="mt-2 text-xs leading-5 text-[var(--color-text-muted)]">
-                  Dashboard data will be connected for this workspace.
+                  An active vendor organization is required.
                 </p>
               </Card>
             ))}
@@ -369,25 +395,23 @@ export async function PortalDashboard({
           <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-semibold text-[var(--color-text)]">
-                Recent auctions
+                {portal === "vendor" ? "Available auctions" : "Recent auctions"}
               </h2>
 
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-                Latest auction records in your workspace.
+                {portal === "vendor" ? "Assigned events and auctions accepting participation requests." : "Latest auction records in your workspace."}
               </p>
             </div>
 
-            {isAdmin && (
               <Link
-                href="/admin/auctions"
+                href={`/${portal}/auctions`}
                 className="text-sm font-medium text-[var(--color-brand-text)] hover:underline"
               >
                 View all auctions
               </Link>
-            )}
           </div>
 
-          {adminData ? (
+          {workspaceData ? (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -399,12 +423,12 @@ export async function PortalDashboard({
                 </TableHeader>
 
                 <TableBody>
-                  {adminData.recentAuctions.length > 0 ? (
-                    adminData.recentAuctions.map((auction) => (
+                  {workspaceData.recentAuctions.length > 0 ? (
+                    workspaceData.recentAuctions.map((auction) => (
                       <TableRow key={auction.id}>
                         <TableCell>
                           <Link
-                            href={`/admin/auctions/${auction.id}`}
+                            href={`/${portal}/auctions/${auction.id}`}
                             className="font-medium text-[var(--color-brand-text)] hover:underline"
                           >
                             {auction.title}
@@ -453,10 +477,23 @@ export async function PortalDashboard({
                 </TableBody>
               </Table>
             </div>
+          ) : vendorAuctions.length ? (
+            <ul className="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)]">
+              {vendorAuctions.map((auction) => (
+                <li className="px-5 py-3" key={auction.id}>
+                  <Link className="font-medium text-[var(--color-brand-text)] hover:underline" href={`/vendor/auctions/${auction.id}`}>
+                    {auction.auctionNumber} · {auction.title}
+                  </Link>
+                  <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                    Starts {formatAuctionTime(auction.scheduledStartAt, auction.timezone)}
+                  </p>
+                </li>
+              ))}
+            </ul>
           ) : (
             <EmptyState
-              title="Dashboard data not connected"
-              description="Auction records will appear here when the relevant workspace data query is implemented."
+              title="No available auctions"
+              description="Assigned events and open opportunities will appear here."
             />
           )}
         </Card>

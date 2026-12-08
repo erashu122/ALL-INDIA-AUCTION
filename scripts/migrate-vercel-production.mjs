@@ -45,7 +45,8 @@ if (process.env.VERCEL_ENV === "production" && isProductionProject) {
     await client.query('SELECT "gmbApprovalRequired", "vendorDocumentRequired" FROM "Auction" LIMIT 0');
     await client.query('SELECT "participationId", "verifiedAt" FROM "VendorVerificationDocument" LIMIT 0');
     await client.query('SELECT "participationId", "auctionItemId", "allowed" FROM "LotBidPermission" LIMIT 0');
-    console.log("Verified the production runtime database supports event approvals, vendor documents and lot permissions.");
+    await client.query('SELECT "email", "phone" FROM "PublicSupportContact" LIMIT 0');
+    console.log("Verified the production runtime database supports auction workflows and public support settings.");
   } catch (error) {
     console.error("Production runtime schema check failed.", error.code ?? error.name);
     process.exitCode = 1;

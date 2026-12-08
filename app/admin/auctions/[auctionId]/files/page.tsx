@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AuctionFileManager } from "@/components/portal/auction-file-manager";
+import { auctionUploadLimits } from "@/config/file-storage";
 import { requirePortalAccess } from "@/lib/auth";
 import { auctionUploadsAvailable } from "@/lib/storage/auction-file-storage";
 import { getAuthorizedAuctionDraft } from "@/services/auction-drafts";
@@ -27,6 +28,6 @@ export default async function EventFilesPage({ params, searchParams }: {
       <Link className="rounded-md p-2 hover:underline" href={`${href}?kind=media`} aria-current={kind === "media" ? "page" : undefined}>Sub-event images & video</Link>
     </nav>
     <AuctionFileManager auctionId={auctionId} portal="admin" canManage={["DRAFT", "SUBMITTED", "UNDER_REVIEW"].includes(event.status)}
-      canUpload={auctionUploadsAvailable()} fixedKind={kind} files={entries} lots={files.items} />
+      canUpload={auctionUploadsAvailable()} uploadLimits={auctionUploadLimits} fixedKind={kind} files={entries} lots={files.items} />
   </div>;
 }

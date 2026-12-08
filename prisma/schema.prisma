@@ -6,6 +6,12 @@ datasource db {
   provider = "postgresql"
 }
 
+model PublicSupportContact {
+  id    Int     @id
+  email String?
+  phone String?
+}
+
 enum UserRole {
   SUPER_ADMIN
   ADMIN

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Badge, Card, EmptyState, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui";
 import { formatAuctionTime } from "@/lib/auction-schedule";
 import { requirePortalAccess } from "@/lib/auth";
+import { activeClientOrganization as clientOrganization } from "@/lib/client-organization";
 import { prisma } from "@/lib/prisma";
 import { publicAuctionFileStatuses } from "@/services/auction-files";
 
@@ -33,9 +34,6 @@ function Records({ title, description, columns, rows, action }: {
 }
 
 const linkClass = "font-medium text-teal-800 underline-offset-4 hover:underline";
-const clientOrganization = (userId: string) => ({
-  type: "CLIENT" as const, isActive: true, users: { some: { userId } },
-});
 
 export async function ClientAuctionRecords({ drafts = false }: { drafts?: boolean }) {
   const user = await requirePortalAccess("client");

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --webpack",
     "prebuild": "node scripts/migrate-vercel-production.mjs",
     "build": "prisma generate && next build --webpack",
     "start": "next start",
@@ -16,17 +16,25 @@
     "db:seed": "node --env-file-if-exists=.env --experimental-strip-types prisma/seed.ts"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.0",
-    "@prisma/client": "^7.10.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@vercel/blob": "2.4.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.5",
     "jose": "^6.2.12",
-    "next": "^16.3.4",
+    "next": "^16.4.5",
     "pg": "^8.23.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "resend": "^6.32.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.1"
+    },
+    "cross-spawn": "^7.1.1",
+    "fast-uri": "^3.1.9",
+    "source-map-js": "^1.2.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
@@ -34,9 +42,9 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.3.4",
+    "eslint-config-next": "^16.4.5",
     "eslint-plugin-react": "^7.37.5",
-    "prisma": "^7.10.0",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3"
   }
